@@ -1,7 +1,10 @@
 package com.ccdd.picturetool.controller;
 
+import com.ccdd.picturetool.annotation.AuthCheck;
 import com.ccdd.picturetool.common.BaseResult;
 import com.ccdd.picturetool.common.ResultUtil;
+import com.ccdd.picturetool.constant.UserConstant;
+import com.ccdd.picturetool.enums.UserRoleEnum;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.model.request.UserLoginRequest;
@@ -28,6 +31,7 @@ public class UserController {
      * 用户注册
      * @return
      */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/register")
     @ApiOperation("用户注册")
     public BaseResult<Long> userRegister(UserRegisterRequest userRegisterRequest) {

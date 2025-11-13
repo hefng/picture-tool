@@ -115,7 +115,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     public User getLoginUser(HttpServletRequest request) {
         Object userObj = request.getSession().getAttribute(UserConstant.USER_LOGIN_STATE);
         if (ObjectUtil.isNotEmpty(userObj) && userObj instanceof User) {
-            return (User) userObj;
+            User user = (User) userObj;
+            // 查询用户信息
+            user = this.getById(user.getId());
+            return user;
         }
         return null;
     }
