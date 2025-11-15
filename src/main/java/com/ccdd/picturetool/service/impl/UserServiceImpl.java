@@ -3,15 +3,18 @@ package com.ccdd.picturetool.service.impl;
 import cn.hutool.core.lang.UUID;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.ObjectUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ccdd.picturetool.constant.UserConstant;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.model.entity.User;
+import com.ccdd.picturetool.model.request.UserAddRequest;
 import com.ccdd.picturetool.model.request.UserLoginRequest;
+import com.ccdd.picturetool.model.request.UserQueryPageRequest;
 import com.ccdd.picturetool.model.request.UserRegisterRequest;
-import com.ccdd.picturetool.model.response.UserLoginResponse;
+import com.ccdd.picturetool.model.response.UserResponse;
 import com.ccdd.picturetool.service.UserService;
 import com.ccdd.picturetool.mapper.UserMapper;
 import org.springframework.stereotype.Service;
@@ -71,7 +74,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
      * @return
      */
     @Override
-    public UserLoginResponse userLogin(UserLoginRequest userLoginRequest, HttpServletRequest request) {
+    public UserResponse userLogin(UserLoginRequest userLoginRequest, HttpServletRequest request) {
         // 校验参数
         String userAccount = userLoginRequest.getUserAccount();
         String userPassword = userLoginRequest.getUserPassword();
@@ -88,7 +91,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         String encryptedPassword = getEncryptedPassword(userPassword);
         ThrowUtil.throwIf(!user.getUserPassword().equals(encryptedPassword), ErrorCode.PARAMS_ERROR, "用户密码错误");
         // 生成登录响应结果
-        UserLoginResponse userLoginResponse = User.userToVo(user, UserLoginResponse.class);
+        UserResponse userLoginResponse = User.userToVo(user, UserResponse.class);
         // 保存用户登录态
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
         return userLoginResponse;
@@ -138,6 +141,67 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "用户登出失败");
         }
         return true;
+    }
+
+    /**
+     * 管理员创建用户
+     * @param userAddRequest
+     * @return
+     */
+    @Override
+    public long adminAddUser(UserAddRequest userAddRequest) {
+        // 参数校验
+        String userAccount = userAddRequest.getUserAccount();
+        String userPassword = userAddRequest.getUserPassword();
+        String checkPassword = userAddRequest.getCheckPassword();
+        Integer userRole = userAddRequest.getUserRole();
+        ThrowUtil.throwIf(ObjUtil.isNull(userAddRequest), ErrorCode.PARAMS_ERROR, "参数为空");
+        ThrowUtil.throwIf(ObjUtil.hasEmpty(userAccount, userPassword, userRole), ErrorCode.PARAMS_ERROR, "参数为空");
+        ThrowUtil.throwIf(userAccount.length() < 4, ErrorCode.PARAMS_ERROR, "用户账号过短");
+        ThrowUtil.throwIf(userPassword.length() < 8, ErrorCode.PARAMS_ERROR, "用户密码过短");
+        ThrowUtil.throwIf(!userPassword.equals(checkPassword), ErrorCode.PARAMS_ERROR, "两次输入的密码不一致");
+        // 判断账号是否重复
+        User existingUser = this.lambdaQuery()
+                .eq(User::getUserAccount, userAccount)
+                .one();
+        ThrowUtil.throwIf(ObjUtil.isNotNull(existingUser), ErrorCode.PARAMS_ERROR, "用户账号已存在");
+        // 加密密码
+        String encryptedPassword = getEncryptedPassword(userPassword);
+        // 插入数据
+        User user = new User();
+        user.setUserAccount(userAccount);
+        user.setUserPassword(encryptedPassword);
+        user.setUserRole(userRole);
+        user.setUsername("user_" + UUID.randomUUID().toString().substring(0, 8));
+        boolean success = this.save(user);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "系统错误，用户创建失败");
+        return user.getId();
+    }
+
+    /**
+     * 获取用户查询包装类
+     * @param userQueryPageRequest
+     * @return
+     */
+    @Override
+    public QueryWrapper<User> getQueryWrapper(UserQueryPageRequest userQueryPageRequest) {
+        // 参数校验
+        ThrowUtil.throwIf(ObjUtil.isNull(userQueryPageRequest), ErrorCode.PARAMS_ERROR, "参数为空");
+        // 构造查询条件
+        QueryWrapper<User> queryWrapper = new QueryWrapper<>();
+        Long id = userQueryPageRequest.getId();
+        String userAccount = userQueryPageRequest.getUserAccount();
+        String username = userQueryPageRequest.getUsername();
+        Integer userRole = userQueryPageRequest.getUserRole();
+        String sortFiled = userQueryPageRequest.getSortFiled();
+        String sorted = userQueryPageRequest.getSorted();
+        queryWrapper.eq(ObjUtil.isNotNull(id), "id", id);
+        queryWrapper.like(ObjUtil.isNotEmpty(userAccount), "userAccount", userAccount);
+        queryWrapper.like(ObjUtil.isNotEmpty(username), "username", username);
+        queryWrapper.eq(ObjUtil.isNotNull(userRole), "userRole", userRole);
+        queryWrapper.orderBy(ObjUtil.isNotEmpty(sortFiled),
+                "asc".equals(sorted), sortFiled);
+        return queryWrapper;
     }
 }
 

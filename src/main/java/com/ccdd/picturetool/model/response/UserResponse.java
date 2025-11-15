@@ -7,7 +7,7 @@ import lombok.Data;
  * @description 用户登录响应体
  */
 @Data
-public class UserLoginResponse implements java.io.Serializable {
+public class UserResponse implements java.io.Serializable {
 
     /**
      * 用户ID

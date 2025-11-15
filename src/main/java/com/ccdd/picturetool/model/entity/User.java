@@ -1,10 +1,19 @@
 package com.ccdd.picturetool.model.entity;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.annotation.*;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import com.ccdd.picturetool.exception.ErrorCode;
+import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.model.request.UserQueryPageRequest;
+import com.ccdd.picturetool.model.response.UserResponse;
 import lombok.Data;
 
 /**
@@ -86,5 +95,18 @@ public class User implements Serializable {
             return null;
         }
         return BeanUtil.toBean(user, clazz);
+    }
+
+    /**
+     * 实体类列表转视图类列表
+     * @param userList
+     * @return
+     */
+    public static List<UserResponse> userToVoList(List<User> userList) {
+        // 判空
+        if (CollUtil.isEmpty(userList)) {
+            return new ArrayList<>();
+        }
+        return userList.stream().map(user -> userToVo(user, UserResponse.class)).collect(Collectors.toList());
     }
 }

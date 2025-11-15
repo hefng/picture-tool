@@ -1,7 +1,6 @@
 package com.ccdd.picturetool.common;
 
 import lombok.Data;
-import org.springframework.boot.web.server.PortInUseException;
 
 @Data
 public class PageRequest {
@@ -19,11 +18,11 @@ public class PageRequest {
     /**
      * 排序字段
      */
-    private String sortFiled;
+    private String sortFiled = "";
 
     /**
-     * 排序顺序（升序/降序）
+     * 排序顺序（升序/降序）默认升序
      */
-    private String sorted;
+    private String sorted = "asc";
 
 }
