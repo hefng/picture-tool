@@ -1,13 +1,12 @@
 package com.ccdd.picturetool.service;
 
-import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ccdd.picturetool.model.entity.User;
 import com.baomidou.mybatisplus.extension.service.IService;
-import com.ccdd.picturetool.model.request.UserAddRequest;
-import com.ccdd.picturetool.model.request.UserLoginRequest;
-import com.ccdd.picturetool.model.request.UserQueryPageRequest;
-import com.ccdd.picturetool.model.request.UserRegisterRequest;
+import com.ccdd.picturetool.model.request.user.UserAddRequest;
+import com.ccdd.picturetool.model.request.user.UserLoginRequest;
+import com.ccdd.picturetool.model.request.user.UserQueryPageRequest;
+import com.ccdd.picturetool.model.request.user.UserRegisterRequest;
 import com.ccdd.picturetool.model.response.UserResponse;
 
 import javax.servlet.http.HttpServletRequest;

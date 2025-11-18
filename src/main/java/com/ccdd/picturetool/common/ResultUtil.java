@@ -23,7 +23,7 @@ public class ResultUtil {
      * @param message 错误消息
      * @return
      */
-    public static BaseResult<?> error(ErrorCode errorCode, String message) {
+    public static BaseResult<String> error(ErrorCode errorCode, String message) {
         return new BaseResult<>(errorCode, message);
     }
 

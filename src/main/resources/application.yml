@@ -3,11 +3,18 @@ server:
   servlet:
     context-path: /api
 spring:
+  servlet:
+    multipart:
+      # 最大文件上传体积 2MB
+      max-file-size: 2MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/picture_tool
     username: root
     password: root
+  profiles:
+    # 当前激活的配置文件
+    active: local
 mybatis-plus:
   global-config:
     db-config:
@@ -26,3 +33,10 @@ knife4j:
         api-rule: package
         api-rule-resources:
           - com.ccdd.picturetool.controller
+# cos对象存储
+#cos:
+#  client:
+#    secretId: "xxx"
+#    secretKey: "xxx"
+#    region: "xxx"
+#    bucket: "xxx"

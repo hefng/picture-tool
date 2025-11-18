@@ -2,7 +2,6 @@ package com.ccdd.picturetool.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.ObjUtil;
-import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ccdd.picturetool.annotation.AuthCheck;
 import com.ccdd.picturetool.common.BaseResult;
@@ -12,7 +11,7 @@ import com.ccdd.picturetool.constant.UserConstant;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.model.entity.User;
-import com.ccdd.picturetool.model.request.*;
+import com.ccdd.picturetool.model.request.user.*;
 import com.ccdd.picturetool.model.response.UserResponse;
 import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;

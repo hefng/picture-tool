@@ -1,22 +1,44 @@
 -- 创建数据库
 create
-database if not exists picture_tool;
+    database if not exists picture_tool;
 
 use picture_tool;
 
 -- 用户表
-create table if not exists user (
-    id bigint auto_increment primary key comment '用户ID',
-    userAccount varchar(50) not null comment '用户账号',
-    userPassword varchar(64) not null comment '用户密码',
-    username varchar(50) not null comment '用户昵称',
-    userAvatar varchar(256) comment '用户头像',
-    userProfile varchar(512) comment '用户简介',
-    userRole int default 0 not null comment '用户角色 0-普通用户 1-管理员',
-    createTime datetime default current_timestamp not null comment '创建时间',
-    updateTime datetime default current_timestamp on update current_timestamp not null comment '更新时间',
-    editTime datetime default current_timestamp not null comment '最后编辑时间',
-    deleted tinyint default 0 not null comment '逻辑删除 0-未删除 1-已删除',
+create table if not exists user
+(
+    id           bigint auto_increment primary key comment '用户ID',
+    userAccount  varchar(50)                                                    not null comment '用户账号',
+    userPassword varchar(64)                                                    not null comment '用户密码',
+    username     varchar(50)                                                    not null comment '用户昵称',
+    userAvatar   varchar(256) comment '用户头像',
+    userProfile  varchar(512) comment '用户简介',
+    userRole     int      default 0                                             not null comment '用户角色 0-普通用户 1-管理员',
+    createTime   datetime default current_timestamp                             not null comment '创建时间',
+    updateTime   datetime default current_timestamp on update current_timestamp not null comment '更新时间',
+    editTime     datetime default current_timestamp                             not null comment '最后编辑时间',
+    deleted      tinyint  default 0                                             not null comment '逻辑删除 0-未删除 1-已删除',
     unique key uk_user_account (userAccount),
     index idx_username (username)
 ) comment '用户表';
+
+-- 图片表
+create table if not exists picture
+(
+    id            bigint auto_increment primary key comment '图片id',
+    userId        bigint                                                         not null comment '上传用户id',
+    pictureUrl    varchar(256)                                                   not null comment '图片url',
+    pictureName   varchar(100)                                                   not null comment '图片名称',
+    pictureType   varchar(50)                                                    comment '图片类型',
+    tags          varchar(256)                                                   comment '图片标签，多个标签用逗号分隔',
+    pictureDesc   varchar(512) comment '图片描述',
+    pictureSize   bigint                                                         not null comment '图片大小，单位：字节',
+    pictureWidth  int                                                            not null comment '图片宽度，单位：像素',
+    pictureHeight int                                                            not null comment '图片高度，单位：像素',
+    pictureScale  double                                                         not null comment '图片宽高比',
+    pictureFormat varchar(32)                                                    not null comment '图片格式',
+    createTime    datetime default current_timestamp                             not null comment '创建时间',
+    updateTime    datetime default current_timestamp on update current_timestamp not null comment '更新时间',
+    editTime      datetime default current_timestamp                             not null comment '最后编辑时间',
+    deleted       tinyint  default 0                                             not null comment '逻辑删除 0-未删除 1-已删除'
+) comment '图片表';

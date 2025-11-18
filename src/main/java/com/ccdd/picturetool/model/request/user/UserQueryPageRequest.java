@@ -1,4 +1,4 @@
-package com.ccdd.picturetool.model.request;
+package com.ccdd.picturetool.model.request.user;
 
 import com.ccdd.picturetool.common.PageRequest;
 import lombok.Data;
