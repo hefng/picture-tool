@@ -16,14 +16,12 @@ import com.ccdd.picturetool.model.response.UserResponse;
 import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 
+@RequestMapping("/user")
 @RestController("/user")
 @Slf4j
 public class UserController {
@@ -162,7 +160,7 @@ public class UserController {
         User user = userService.getById(userId);
         ThrowUtil.throwIf(ObjUtil.isNull(user), ErrorCode.PARAMS_ERROR, "用户不存在");
         // 脱敏用户信息
-        UserResponse userResponse = User.userToVo(user, UserResponse.class);
+        UserResponse userResponse = User.userToVo(user);
         return ResultUtil.ok(userResponse);
     }
 

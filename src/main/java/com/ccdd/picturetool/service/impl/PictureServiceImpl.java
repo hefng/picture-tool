@@ -1,5 +1,10 @@
 package com.ccdd.picturetool.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
@@ -7,15 +12,20 @@ import com.ccdd.picturetool.manager.COSManager;
 import com.ccdd.picturetool.manager.FileManager;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
+import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.mapper.PictureMapper;
+import com.ccdd.picturetool.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.annotation.Resource;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * @author 20906
@@ -31,6 +41,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private COSManager cosManager;
+
+    @Resource
+    private UserService userService;
 
     /**
      * 图片上传
@@ -72,9 +85,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPictureUrl(pictureUploadResponse.getPictureUrl());
         picture.setPictureName(pictureUploadResponse.getPictureName());
         picture.setPictureSize(pictureUploadResponse.getPictureSize());
-        picture.setPictureWidth( pictureUploadResponse.getPictureWidth());
-        picture.setPictureHeight( pictureUploadResponse.getPictureHeight());
-        picture.setPictureScale( pictureUploadResponse.getPictureScale());
+        picture.setPictureWidth(pictureUploadResponse.getPictureWidth());
+        picture.setPictureHeight(pictureUploadResponse.getPictureHeight());
+        picture.setPictureScale(pictureUploadResponse.getPictureScale());
         picture.setPictureFormat(pictureUploadResponse.getPictureFormat());
         // 保存图片信息到数据库
         boolean success = this.saveOrUpdate(picture);
@@ -96,6 +109,116 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             // 删除图片文件
             cosManager.deleteObject(pictureUrl);
         }
+    }
+
+    /**
+     * 拼接查询条件
+     *
+     * @param picturePageQueryRequest
+     * @return
+     */
+    @Override
+    public QueryWrapper<Picture> getQueryWrapper(PicturePageQueryRequest picturePageQueryRequest) {
+        QueryWrapper<Picture> queryWrapper = new QueryWrapper<>();
+        Long id = picturePageQueryRequest.getId();
+        Long userId = picturePageQueryRequest.getUserId();
+        String pictureName = picturePageQueryRequest.getPictureName();
+        String pictureType = picturePageQueryRequest.getPictureType();
+        List<String> tags = picturePageQueryRequest.getTags();
+        String pictureDesc = picturePageQueryRequest.getPictureDesc();
+        Integer pictureWidth = picturePageQueryRequest.getPictureWidth();
+        Integer pictureHeight = picturePageQueryRequest.getPictureHeight();
+        String pictureFormat = picturePageQueryRequest.getPictureFormat();
+        String searchText = picturePageQueryRequest.getSearchText();
+        String sortFiled = picturePageQueryRequest.getSortFiled();
+        String sorted = picturePageQueryRequest.getSorted();
+        queryWrapper.eq(ObjUtil.isNotNull(id), "id", id);
+        queryWrapper.eq(ObjUtil.isNotNull(userId), "userId", userId);
+        queryWrapper.eq(StrUtil.isNotBlank(pictureType), "pictureType", pictureType);
+        queryWrapper.eq(ObjUtil.isNotNull(pictureWidth), "pictureWidth", pictureWidth);
+        queryWrapper.eq(ObjUtil.isNotNull(pictureHeight), "pictureHeight", pictureHeight);
+        queryWrapper.eq(StrUtil.isNotBlank(pictureFormat), "pictureFormat", pictureFormat);
+        queryWrapper.orderBy(StrUtil.isNotBlank(sortFiled), "asc".equals(sorted), sortFiled);
+        // Json 数组查询
+        if (CollUtil.isNotEmpty(tags)) {
+            for (String tag : tags) {
+                queryWrapper.like("tags", "\"" + tag + "\"");
+            }
+        }
+        // 多字段搜索
+        if (StrUtil.isNotBlank(searchText)) {
+            queryWrapper.and(qw -> qw.like("pictureName", pictureName)
+                    .or()
+                    .like("pictureDesc", pictureDesc));
+        }
+        return queryWrapper;
+    }
+
+    /**
+     * 获取脱敏后的图片分页响应
+     *
+     * @param picturePage
+     * @return
+     */
+    @Override
+    public Page<PictureResponse> getPictureResponsePage(Page<Picture> picturePage) {
+        Page<PictureResponse> pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
+        List<Picture> pictureList = picturePage.getRecords();
+        List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
+        pictureResponsePage.setRecords(pictureResponseList);
+        return pictureResponsePage;
+    }
+
+    /**
+     * 获取脱敏后的图片响应
+     *
+     * @param picture
+     * @return
+     */
+    @Override
+    public PictureResponse getPictureResponse(Picture picture) {
+        PictureResponse pictureResponse = PictureResponse.objToVO(picture);
+        // 封装用户信息
+        Long userId = pictureResponse.getUserId();
+        // 判断用户是否存在
+        User user = userService.getById(userId);
+        if (user != null) {
+            pictureResponse.setUserResponse(User.userToVo(user));
+        }
+        return pictureResponse;
+    }
+
+    /**
+     * 获取脱敏后的图片响应列表
+     *
+     * @param pictureList
+     * @return
+     */
+    @Override
+    public List<PictureResponse> getPictureResponseList(List<Picture> pictureList) {
+        if (CollUtil.isEmpty(pictureList)) {
+            return CollUtil.newArrayList();
+        }
+        List<PictureResponse> pictureResponseList = pictureList.stream().map(this::getPictureResponse).collect(Collectors.toList());
+        // 获取用户id列表
+        List<Long> userIdList = pictureResponseList.stream()
+                .map(PictureResponse::getUserId)
+                .distinct()
+                .collect(Collectors.toList());
+        // 批量获取用户信息
+        List<User> userList = userService.listByIds(userIdList);
+        // 构建用户id到用户信息的映射
+        Map<Long, User> userMap = userList.stream()
+                .collect(Collectors.toMap(User::getId, user -> user));
+        // 填充用户信息到图片响应中
+        for (PictureResponse pictureResponse : pictureResponseList) {
+            Long userId = pictureResponse.getUserId();
+            User user = userMap.get(userId);
+            if (user != null) {
+                pictureResponse.setUserResponse(User.userToVo(user));
+            }
+        }
+        return pictureResponseList;
     }
 }
 

@@ -5,30 +5,32 @@
 <mapper namespace="com.ccdd.picturetool.mapper.PictureMapper">
 
     <resultMap id="BaseResultMap" type="com.ccdd.picturetool.model.entity.Picture">
-            <id property="id" column="id" jdbcType="BIGINT"/>
-            <result property="userId" column="userId" jdbcType="BIGINT"/>
-            <result property="pictureUrl" column="pictureUrl" jdbcType="VARCHAR"/>
-            <result property="pictureName" column="pictureName" jdbcType="VARCHAR"/>
-            <result property="pictureType" column="pictureType" jdbcType="VARCHAR"/>
-            <result property="tags" column="tags" jdbcType="VARCHAR"/>
-            <result property="pictureDesc" column="pictureDesc" jdbcType="VARCHAR"/>
-            <result property="pictureSize" column="pictureSize" jdbcType="BIGINT"/>
-            <result property="pictureWidth" column="pictureWidth" jdbcType="INTEGER"/>
-            <result property="pictureHeight" column="pictureHeight" jdbcType="INTEGER"/>
-            <result property="pictureScale" column="pictureScale" jdbcType="VARCHAR"/>
-            <result property="pictureFormat" column="pictureFormat" jdbcType="VARCHAR"/>
-            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
-            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
-            <result property="editTime" column="editTime" jdbcType="TIMESTAMP"/>
-            <result property="deleted" column="deleted" jdbcType="TINYINT"/>
+            <id property="id" column="id" />
+            <result property="userId" column="userId" />
+            <result property="pictureUrl" column="pictureUrl" />
+            <result property="pictureName" column="pictureName" />
+            <result property="pictureType" column="pictureType" />
+            <result property="tags" column="tags" />
+            <result property="pictureDesc" column="pictureDesc" />
+            <result property="pictureSize" column="pictureSize" />
+            <result property="pictureWidth" column="pictureWidth" />
+            <result property="pictureHeight" column="pictureHeight" />
+            <result property="pictureScale" column="pictureScale" />
+            <result property="pictureFormat" column="pictureFormat" />
+            <result property="createTime" column="createTime" />
+            <result property="updateTime" column="updateTime" />
+            <result property="editTime" column="editTime" />
+            <result property="deleted" column="deleted" />
+            <result property="reviewStatus" column="reviewStatus" />
+            <result property="reviewMessage" column="reviewMessage" />
+            <result property="reviewTime" column="reviewTime" />
+            <result property="reviewerId" column="reviewerId" />
     </resultMap>
 
     <sql id="Base_Column_List">
-        id,userId,pictureUrl,
-        pictureName,pictureType,tags,
-        pictureDesc,pictureSize,pictureWidth,
-        pictureHeight,pictureScale,pictureFormat,
-        createTime,updateTime,editTime,
-        deleted
+        id,userId,pictureUrl,pictureName,pictureType,tags,
+        pictureDesc,pictureSize,pictureWidth,pictureHeight,pictureScale,
+        pictureFormat,createTime,updateTime,editTime,deleted,
+        reviewStatus,reviewMessage,reviewTime,reviewerId
     </sql>
 </mapper>

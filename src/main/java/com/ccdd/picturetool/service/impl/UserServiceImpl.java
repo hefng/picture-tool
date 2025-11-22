@@ -91,7 +91,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         String encryptedPassword = getEncryptedPassword(userPassword);
         ThrowUtil.throwIf(!user.getUserPassword().equals(encryptedPassword), ErrorCode.PARAMS_ERROR, "用户密码错误");
         // 生成登录响应结果
-        UserResponse userLoginResponse = User.userToVo(user, UserResponse.class);
+        UserResponse userLoginResponse = User.userToVo(user);
         // 保存用户登录态
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
         return userLoginResponse;
@@ -202,6 +202,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         queryWrapper.orderBy(ObjUtil.isNotEmpty(sortFiled),
                 "asc".equals(sorted), sortFiled);
         return queryWrapper;
+    }
+
+    /**
+     * 判断用户是否为管理员
+     * @param loginUser
+     * @return
+     */
+    @Override
+    public boolean isAdmin(User loginUser) {
+        return loginUser != null && loginUser.getUserRole().equals(UserConstant.ADMIN_ROLE);
     }
 }
 

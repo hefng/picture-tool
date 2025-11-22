@@ -83,15 +83,15 @@ public class User implements Serializable {
     /**
      * 实体类转视图类
      * @param user 实体类对象
-     * @param clazz 视图类字节码对象
      * @return
-     * @param <T>
      */
-    public static <T> T userToVo(User user, Class<T> clazz) {
+    public static UserResponse userToVo(User user) {
         if (user == null) {
             return null;
         }
-        return BeanUtil.toBean(user, clazz);
+        UserResponse userResponse = new UserResponse();
+        BeanUtil.copyProperties(user, userResponse);
+        return userResponse;
     }
 
     /**
@@ -104,6 +104,6 @@ public class User implements Serializable {
         if (CollUtil.isEmpty(userList)) {
             return new ArrayList<>();
         }
-        return userList.stream().map(user -> userToVo(user, UserResponse.class)).collect(Collectors.toList());
+        return userList.stream().map(User::userToVo).collect(Collectors.toList());
     }
 }

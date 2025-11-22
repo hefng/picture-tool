@@ -24,7 +24,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 
-@RestController
+@RestController("/file")
 @Slf4j
 public class FileController {
 

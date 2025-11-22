@@ -1,12 +1,21 @@
 package com.ccdd.picturetool.controller;
 
+import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ccdd.picturetool.annotation.AuthCheck;
 import com.ccdd.picturetool.common.BaseResult;
+import com.ccdd.picturetool.common.DeleteRequest;
 import com.ccdd.picturetool.common.ResultUtil;
 import com.ccdd.picturetool.constant.UserConstant;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
+import com.ccdd.picturetool.model.request.picture.PictureEditRequest;
+import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
+import com.ccdd.picturetool.model.request.picture.PictureUpdateRequest;
 import com.ccdd.picturetool.model.request.picture.PictureUploadRequest;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
@@ -15,14 +24,14 @@ import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tomcat.util.http.ResponseUtil;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.util.List;
 
+@RequestMapping("/picture")
 @RestController("/picture")
 @Slf4j
 public class PictureController {
@@ -54,4 +63,176 @@ public class PictureController {
         PictureResponse pictureResponse = pictureService.pictureUpload(pictureId, multipartFile, loginUser);
         return ResultUtil.ok(pictureResponse);
     }
+
+    /**
+     * 管理员删除图片
+     *
+     * @param deleteRequest
+     * @return
+     */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @DeleteMapping("/delete")
+    @ApiOperation("删除图片")
+    public BaseResult<Boolean> deletePicture(DeleteRequest deleteRequest) {
+        // 参数校验
+        ThrowUtil.throwIf(deleteRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        Long pictureId = deleteRequest.getId();
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 判断图片是否存在
+        Picture picture = pictureService.lambdaQuery().eq(Picture::getId, pictureId).one();
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 删除图片
+        boolean success = pictureService.removeById(pictureId);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片删除失败");
+        // 删除图片文件
+        String pictureUrl = picture.getPictureUrl();
+        pictureService.deleteOldPicture(pictureUrl);
+        return ResultUtil.ok(true);
+    }
+
+    /**
+     * 管理员更新图片
+     *
+     * @param pictureUpdateRequest 图片更新请求
+     * @return
+     */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @PostMapping("/admin/update")
+    @ApiOperation("更新图片")
+    public BaseResult<Boolean> updatePicture(PictureUpdateRequest pictureUpdateRequest) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureUpdateRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        Long pictureId = pictureUpdateRequest.getId();
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 判断图片是否存在
+        Picture picture = pictureService.lambdaQuery().eq(Picture::getId, pictureId).one();
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 更新图片信息
+        BeanUtil.copyProperties(pictureUpdateRequest, picture);
+        List<String> tags = pictureUpdateRequest.getTags();
+        if (tags != null) {
+            picture.setTags(JSONUtil.toJsonStr(tags));
+        }
+        boolean success = pictureService.updateById(picture);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片更新失败");
+        return ResultUtil.ok(true);
+    }
+
+    /**
+     * 管理员分页查询图片
+     *
+     * @param
+     * @return
+     */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @GetMapping("/admin/queryPage")
+    @ApiOperation("分页查询图片")
+    public BaseResult<Page<Picture>> queryPicturePage(PicturePageQueryRequest picturePageQueryRequest) {
+        // 参数校验
+        ThrowUtil.throwIf(picturePageQueryRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        int pageNum = picturePageQueryRequest.getPageNum();
+        int pageSize = picturePageQueryRequest.getPageSize();
+        ThrowUtil.throwIf(pageNum <= 0 || pageSize <= 0, ErrorCode.PARAMS_ERROR, "分页参数不合法");
+        Long id = picturePageQueryRequest.getId();
+        ThrowUtil.throwIf(id != null && id <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 拼接查询条件
+        Page<Picture> picturePage = new Page<>(pageNum, pageSize);
+        Page<Picture> page = pictureService.page(picturePage, pictureService.getQueryWrapper(picturePageQueryRequest));
+        return ResultUtil.ok(page);
+    }
+
+    /**
+     * 管理员查询单个图片
+     *
+     * @param
+     * @return
+     */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @GetMapping("/admin/query")
+    @ApiOperation("查询单个图片")
+    public BaseResult<Picture> queryOnePicture(Long pictureId) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 查询
+        Picture picture = pictureService.getById(pictureId);
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        return ResultUtil.ok(picture);
+    }
+
+    /**
+     * 分页查询图片（脱敏）
+     *
+     * @param
+     * @return
+     */
+    @GetMapping("/queryPage")
+    @ApiOperation("分页查询图片（脱敏）")
+    public BaseResult<Page<PictureResponse>> queryPicturePageResponse(PicturePageQueryRequest picturePageQueryRequest) {
+        // 参数校验
+        ThrowUtil.throwIf(picturePageQueryRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        int pageNum = picturePageQueryRequest.getPageNum();
+        int pageSize = picturePageQueryRequest.getPageSize();
+        ThrowUtil.throwIf(pageNum <= 0 || pageSize <= 0, ErrorCode.PARAMS_ERROR, "分页参数不合法");
+        Long id = picturePageQueryRequest.getId();
+        ThrowUtil.throwIf(id != null && id <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 限制每页最大查询数量
+        ThrowUtil.throwIf(pageSize > 50, ErrorCode.PARAMS_ERROR, "每页查询数量不能超过50");
+        // 拼接查询条件
+        Page<Picture> picturePage = pictureService.page(new Page<>(pageNum, pageSize),
+                pictureService.getQueryWrapper(picturePageQueryRequest));
+        Page<PictureResponse> pictureResponsePage = pictureService.getPictureResponsePage(picturePage);
+        return ResultUtil.ok(pictureResponsePage);
+    }
+
+    /**
+     * 根据id获取图片（脱敏）
+     *
+     * @param
+     * @return
+     */
+    @GetMapping("/query")
+    @ApiOperation("根据id获取图片（脱敏）")
+    public BaseResult<PictureResponse> queryPictureResponse(Long pictureId) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 查询
+        Picture picture = pictureService.getById(pictureId);
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        PictureResponse pictureResponse = pictureService.getPictureResponse(picture);
+        return ResultUtil.ok(pictureResponse);
+    }
+
+    /**
+     * 修改图片
+     *
+     * @param
+     * @return
+     */
+    @GetMapping("/edit")
+    @ApiOperation("修改图片")
+    public BaseResult<Boolean> editPicture(PictureEditRequest pictureEditRequest, HttpServletRequest request) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureEditRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        Long pictureId = pictureEditRequest.getId();
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        // 判断图片是否存在
+        Picture picture = pictureService.lambdaQuery().eq(Picture::getId, pictureId).one();
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 获取当前登录用户
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        // 仅允许图片上传者或管理员修改图片信息
+        ThrowUtil.throwIf(!picture.getUserId().equals(loginUser.getId())
+                && !userService.isAdmin(loginUser), ErrorCode.NO_AUTH, "无权限修改该图片");
+        // 更新图片信息
+        BeanUtil.copyProperties(pictureEditRequest, picture);
+        List<String> tags = pictureEditRequest.getTags();
+        if (CollUtil.isNotEmpty(tags)) {
+            picture.setTags(JSONUtil.toJsonStr(tags));
+        }
+        boolean success = pictureService.updateById(picture);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片更新失败");
+        return ResultUtil.ok(true);
+    }
+
 }
