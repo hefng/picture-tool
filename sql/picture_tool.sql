@@ -29,8 +29,8 @@ create table if not exists picture
     userId        bigint                                                         not null comment '上传用户id',
     pictureUrl    varchar(256)                                                   not null comment '图片url',
     pictureName   varchar(100)                                                   not null comment '图片名称',
-    pictureType   varchar(50)                                                    comment '图片类型',
-    tags          varchar(256)                                                   comment '图片标签，多个标签用逗号分隔',
+    pictureType   varchar(50) comment '图片类型',
+    tags          varchar(256) comment '图片标签，多个标签用逗号分隔',
     pictureDesc   varchar(512) comment '图片描述',
     pictureSize   bigint                                                         not null comment '图片大小，单位：字节',
     pictureWidth  int                                                            not null comment '图片宽度，单位：像素',
@@ -42,3 +42,18 @@ create table if not exists picture
     editTime      datetime default current_timestamp                             not null comment '最后编辑时间',
     deleted       tinyint  default 0                                             not null comment '逻辑删除 0-未删除 1-已删除'
 ) comment '图片表';
+
+-- 创建图片表索引
+create index idx_user_id on picture (userId);
+create index idx_picture_name on picture (pictureName);
+create index idx_tags on picture (tags);
+create index idx_picture_type on picture (pictureType);
+
+-- 新增图片审核字段
+alter table picture
+    add column reviewStatus int default 0 not null comment '图片审核状态 0-未审核 1-审核通过 2-审核不通过',
+    add column reviewMessage varchar(256) comment '审核不通过原因',
+    add column reviewTime datetime comment '审核时间',
+    add column reviewerId bigint comment '审核人ID';
+-- 创建审核相关索引
+create index idx_review_status on picture (reviewStatus);

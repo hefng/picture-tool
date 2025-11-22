@@ -39,7 +39,7 @@ public interface PictureService extends IService<Picture> {
     /**
      * 拼接查询条件
      *
-     * @param picturePageQueryRequest
+     * @param picturePageQueryRequest 图片分页查询请求
      * @return
      */
     QueryWrapper<Picture> getQueryWrapper(PicturePageQueryRequest picturePageQueryRequest);
@@ -47,7 +47,7 @@ public interface PictureService extends IService<Picture> {
     /**
      * 获取脱敏后的图片分页响应
      *
-     * @param picturePage
+     * @param picturePage 图片分页
      * @return
      */
     Page<PictureResponse> getPictureResponsePage(Page<Picture> picturePage);
@@ -55,7 +55,7 @@ public interface PictureService extends IService<Picture> {
     /**
      * 获取脱敏后的图片响应
      *
-     * @param picture
+     * @param picture 图片
      * @return
      */
     PictureResponse getPictureResponse(Picture picture);
@@ -63,8 +63,16 @@ public interface PictureService extends IService<Picture> {
     /**
      * 获取脱敏后的图片响应列表
      *
-     * @param pictureList
+     * @param pictureList 图片列表
      * @return
      */
     List<PictureResponse> getPictureResponseList(List<Picture> pictureList);
+
+    /**
+     * 填充图片审核参数
+     *
+     * @param picture  图片
+     * @param loginUser 当前登录用户
+     */
+    void fillReviewParams(Picture picture, User loginUser);
 }

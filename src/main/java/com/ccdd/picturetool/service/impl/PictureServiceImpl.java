@@ -6,6 +6,7 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.manager.COSManager;
@@ -65,7 +66,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             // 更新图片上传逻辑
             // 判断图片是否存在
             picture = lambdaQuery().eq(Picture::getId, pictureId).one();
-            ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在,无法更新");
+            ThrowUtil.throwIf(picture == null, ErrorCode.NOT_FOUND, "图片不存在,无法更新");
+            // 仅允许图片所有者或管理员更新图片
+            ThrowUtil.throwIf(ObjUtil.notEqual(picture.getUserId(), loginUser.getId()) && !userService.isAdmin(loginUser),
+                    ErrorCode.NO_AUTH, "无权限更新该图片");
             // 删除旧图片文件
             String pictureUrl = picture.getPictureUrl();
             deleteOldPicture(pictureUrl);
@@ -80,6 +84,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             // 如果是新增图片，则需要new一个picture对象
             picture = new Picture();
         }
+        // 填充图片审核参数
+        fillReviewParams(picture, loginUser);
         picture.setId(pictureId);
         picture.setUserId(loginUser.getId());
         picture.setPictureUrl(pictureUploadResponse.getPictureUrl());
@@ -138,6 +144,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(ObjUtil.isNotNull(pictureWidth), "pictureWidth", pictureWidth);
         queryWrapper.eq(ObjUtil.isNotNull(pictureHeight), "pictureHeight", pictureHeight);
         queryWrapper.eq(StrUtil.isNotBlank(pictureFormat), "pictureFormat", pictureFormat);
+        queryWrapper.eq("reviewStatus", PictureReviewStatusEnum.ACCEPTED.getStatus());
         queryWrapper.orderBy(StrUtil.isNotBlank(sortFiled), "asc".equals(sorted), sortFiled);
         // Json 数组查询
         if (CollUtil.isNotEmpty(tags)) {
@@ -219,6 +226,20 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             }
         }
         return pictureResponseList;
+    }
+
+    @Override
+    public void fillReviewParams(Picture picture, User loginUser) {
+        if (loginUser != null) {
+            if (userService.isAdmin(loginUser)) {
+                picture.setReviewerId(loginUser.getId());
+                picture.setReviewTime(new Date());
+                picture.setReviewStatus(PictureReviewStatusEnum.ACCEPTED.getStatus());
+                picture.setReviewMessage("管理员默认通过");
+            } else {
+                picture.setReviewStatus(PictureReviewStatusEnum.PENDING_REVIEW.getStatus());
+            }
+        }
     }
 }
 

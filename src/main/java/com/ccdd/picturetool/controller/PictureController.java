@@ -2,6 +2,7 @@ package com.ccdd.picturetool.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.ObjUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ccdd.picturetool.annotation.AuthCheck;
@@ -9,14 +10,12 @@ import com.ccdd.picturetool.common.BaseResult;
 import com.ccdd.picturetool.common.DeleteRequest;
 import com.ccdd.picturetool.common.ResultUtil;
 import com.ccdd.picturetool.constant.UserConstant;
+import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
-import com.ccdd.picturetool.model.request.picture.PictureEditRequest;
-import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
-import com.ccdd.picturetool.model.request.picture.PictureUpdateRequest;
-import com.ccdd.picturetool.model.request.picture.PictureUploadRequest;
+import com.ccdd.picturetool.model.request.picture.*;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
@@ -47,7 +46,6 @@ public class PictureController {
      *
      * @return
      */
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/upload")
     @ApiOperation("图片上传")
     public BaseResult<PictureResponse> pictureUpload(@RequestPart("file") MultipartFile multipartFile,
@@ -99,7 +97,7 @@ public class PictureController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/admin/update")
     @ApiOperation("更新图片")
-    public BaseResult<Boolean> updatePicture(PictureUpdateRequest pictureUpdateRequest) {
+    public BaseResult<Boolean> updatePicture(PictureUpdateRequest pictureUpdateRequest, HttpServletRequest request) {
         // 参数校验
         ThrowUtil.throwIf(pictureUpdateRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
         Long pictureId = pictureUpdateRequest.getId();
@@ -109,6 +107,12 @@ public class PictureController {
         ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
         // 更新图片信息
         BeanUtil.copyProperties(pictureUpdateRequest, picture);
+        // 补充审核信息
+        picture.setReviewStatus(PictureReviewStatusEnum.ACCEPTED.getStatus());
+        picture.setReviewMessage("管理员更新默认通过");
+        User loginUser = userService.getLoginUser(request);
+        picture.setReviewerId(loginUser.getId());
+        picture.setReviewTime(new java.util.Date());
         List<String> tags = pictureUpdateRequest.getTags();
         if (tags != null) {
             picture.setTags(JSONUtil.toJsonStr(tags));
@@ -198,6 +202,8 @@ public class PictureController {
         // 查询
         Picture picture = pictureService.getById(pictureId);
         ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
+                ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
         PictureResponse pictureResponse = pictureService.getPictureResponse(picture);
         return ResultUtil.ok(pictureResponse);
     }
@@ -208,7 +214,7 @@ public class PictureController {
      * @param
      * @return
      */
-    @GetMapping("/edit")
+    @GetMapping("edit")
     @ApiOperation("修改图片")
     public BaseResult<Boolean> editPicture(PictureEditRequest pictureEditRequest, HttpServletRequest request) {
         // 参数校验
@@ -230,8 +236,38 @@ public class PictureController {
         if (CollUtil.isNotEmpty(tags)) {
             picture.setTags(JSONUtil.toJsonStr(tags));
         }
+        // 填充图片审核参数
+        pictureService.fillReviewParams(picture, loginUser);
         boolean success = pictureService.updateById(picture);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片更新失败");
+        return ResultUtil.ok(true);
+    }
+
+    @PostMapping("review")
+    @ApiOperation("图片审核")
+    public BaseResult<Boolean> reviewPicture(PictureReviewRequest pictureReviewRequest, HttpServletRequest request) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureReviewRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        Long pictureId = pictureReviewRequest.getId();
+        Integer reviewStatus = pictureReviewRequest.getReviewStatus();
+        ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
+        ThrowUtil.throwIf(reviewStatus == null || PictureReviewStatusEnum.getByStatus(reviewStatus) == null,
+                ErrorCode.PARAMS_ERROR, "审核状态不合法");
+        // 判断用户是否为管理员
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        ThrowUtil.throwIf(!userService.isAdmin(loginUser), ErrorCode.NO_AUTH, "仅管理员可进行图片审核");
+        // 判断图片是否存在
+        Picture picture = pictureService.lambdaQuery().eq(Picture::getId, pictureId).one();
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 封装审核信息
+        picture.setReviewStatus(reviewStatus);
+        picture.setReviewMessage(pictureReviewRequest.getReviewMessage());
+        picture.setReviewerId(loginUser.getId());
+        picture.setReviewTime(new java.util.Date());
+        // 更新图片信息
+        boolean success = pictureService.updateById(picture);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片审核失败");
         return ResultUtil.ok(true);
     }
 

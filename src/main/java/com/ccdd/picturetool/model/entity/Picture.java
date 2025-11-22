@@ -12,7 +12,7 @@ import lombok.Data;
 
 /**
  * 图片表
- *
+ * @author He_Fng
  * @TableName picture
  */
 @TableName(value = "picture")
@@ -93,6 +93,26 @@ public class Picture implements Serializable {
      * 最后编辑时间
      */
     private Date editTime;
+
+    /**
+     * 图片审核状态 0-未审核 1-审核通过 2-审核不通过
+     */
+    private Integer reviewStatus;
+
+    /**
+     * 审核不通过原因
+     */
+    private String reviewMessage;
+
+    /**
+     * 审核时间
+     */
+    private Date reviewTime;
+
+    /**
+     * 审核人ID
+     */
+    private Long reviewerId;
 
     /**
      * 逻辑删除 0-未删除 1-已删除
