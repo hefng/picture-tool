@@ -3,6 +3,7 @@ package com.ccdd.picturetool.controller;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ccdd.picturetool.annotation.AuthCheck;
@@ -11,18 +12,17 @@ import com.ccdd.picturetool.common.DeleteRequest;
 import com.ccdd.picturetool.common.ResultUtil;
 import com.ccdd.picturetool.constant.UserConstant;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
+import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.*;
 import com.ccdd.picturetool.model.response.PictureResponse;
-import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.tomcat.util.http.ResponseUtil;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -42,23 +42,35 @@ public class PictureController {
     private UserService userService;
 
     /**
-     * 图片上传
+     * 图片文件上传
      *
      * @return
      */
     @PostMapping("/upload")
-    @ApiOperation("图片上传")
-    public BaseResult<PictureResponse> pictureUpload(@RequestPart("file") MultipartFile multipartFile,
-                                                     PictureUploadRequest pictureUploadRequest,
+    @ApiOperation("图片文件上传")
+    public BaseResult<PictureResponse> pictureUpload(PictureUploadRequest pictureUploadRequest,
                                                      HttpServletRequest request) {
         // 参数校验
-        ThrowUtil.throwIf(multipartFile == null || multipartFile.isEmpty(), ErrorCode.PARAMS_ERROR, "上传图片不能为空");
         ThrowUtil.throwIf(pictureUploadRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        MultipartFile multipartFile = pictureUploadRequest.getMultipartFile();
+        String url = pictureUploadRequest.getUrl();
+        Object inputSource = null;
+        if (multipartFile == null) {
+            if (StrUtil.isBlank(url)) {
+                ThrowUtil.throwIf(true, ErrorCode.PARAMS_ERROR, "图片文件和图片url不能同时为空");
+            } else {
+                inputSource = url;
+            }
+        } else if (StrUtil.isNotBlank(url)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "图片文件和图片url只能上传其中一个");
+        } else {
+            inputSource = multipartFile;
+        }
         Long pictureId = pictureUploadRequest.getPictureId();
         User loginUser = userService.getLoginUser(request);
         ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
         // 上传图片
-        PictureResponse pictureResponse = pictureService.pictureUpload(pictureId, multipartFile, loginUser);
+        PictureResponse pictureResponse = pictureService.pictureUpload(pictureId, inputSource, loginUser);
         return ResultUtil.ok(pictureResponse);
     }
 

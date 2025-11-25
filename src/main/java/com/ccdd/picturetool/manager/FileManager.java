@@ -28,8 +28,15 @@ import java.net.URL;
 import java.util.Date;
 import java.util.List;
 
+/**
+ * 文件管理器 (已弃用，使用 upload 包下的 PictureUploadTemplate 代替)
+ *
+ * @author He_Fng
+ * @since 2024/5/10 16:28
+ */
 @Service
 @Slf4j
+@Deprecated
 public class FileManager {
 
     @Resource

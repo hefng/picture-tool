@@ -10,17 +10,18 @@ import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.manager.COSManager;
-import com.ccdd.picturetool.manager.FileManager;
+import com.ccdd.picturetool.manager.upload.PictureUploadByFile;
+import com.ccdd.picturetool.manager.upload.PictureUploadByURL;
+import com.ccdd.picturetool.manager.upload.PictureUploadTemplate;
+import com.ccdd.picturetool.mapper.PictureMapper;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
-import com.ccdd.picturetool.mapper.PictureMapper;
 import com.ccdd.picturetool.service.UserService;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 import javax.annotation.Resource;
 import java.util.Date;
@@ -38,30 +39,33 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         implements PictureService {
 
     @Resource
-    private FileManager fileManager;
-
-    @Resource
     private COSManager cosManager;
 
     @Resource
     private UserService userService;
 
+    @Resource
+    private PictureUploadByFile pictureUploadByFile;
+
+    @Resource
+    private PictureUploadByURL pictureUploadByUrl;
+
     /**
      * 图片上传
      *
      * @param pictureId
-     * @param multipartFile
+     * @param inputSource
      * @return
      */
     @Override
-    public PictureResponse pictureUpload(Long pictureId, MultipartFile multipartFile, User loginUser) {
-        PictureUploadResponse pictureUploadResponse = null;
+    public PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser) {
+        PictureUploadResponse pictureUploadResponse;
         Picture picture = null;
+        String uploadPathPrefix;
         if (pictureId == null) {
             // 新增图片上传逻辑
             // 构建文件上传路径前缀
-            String uploadPathPrefix = String.format("public/%s", loginUser.getId());
-            pictureUploadResponse = fileManager.uploadFile(uploadPathPrefix, multipartFile);
+            uploadPathPrefix = String.format("public/%s", loginUser.getId());
         } else {
             // 更新图片上传逻辑
             // 判断图片是否存在
@@ -73,12 +77,18 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             // 删除旧图片文件
             String pictureUrl = picture.getPictureUrl();
             deleteOldPicture(pictureUrl);
-            // 构建文件上传路径前缀
-            String uploadPathPrefix = String.format("public/%s", loginUser.getId());
-            pictureUploadResponse = fileManager.uploadFile(uploadPathPrefix, multipartFile);
             // 更新图片需要更新id和编辑时间
             picture.setEditTime(new Date());
+            // 构建文件上传路径前缀
+            uploadPathPrefix = String.format("public/%s", loginUser.getId());
         }
+        // 处理不同的输入源
+        PictureUploadTemplate pictureUploadTemplate = pictureUploadByFile;
+        if (inputSource instanceof String) {
+            pictureUploadTemplate = pictureUploadByUrl;
+        }
+        // 上传图片文件
+        pictureUploadResponse = pictureUploadTemplate.uploadFile(uploadPathPrefix, inputSource);
         // 构建图片信息
         if (picture == null) {
             // 如果是新增图片，则需要new一个picture对象

@@ -2,13 +2,11 @@ package com.ccdd.picturetool.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.ccdd.picturetool.model.entity.Picture;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
 import com.ccdd.picturetool.model.response.PictureResponse;
-import com.ccdd.picturetool.model.response.PictureUploadResponse;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -23,11 +21,11 @@ public interface PictureService extends IService<Picture> {
      * 图片上传
      *
      * @param pictureId     图片id
-     * @param multipartFile 图片文件
+     * @param inputSource  输入源，支持MultipartFile和String(url)
      * @param loginUser     当前登录用户
      * @return
      */
-    PictureResponse pictureUpload(Long pictureId, MultipartFile multipartFile, User loginUser);
+    PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser);
 
     /**
      * 删除旧图片
