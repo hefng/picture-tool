@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
+import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.manager.COSManager;
@@ -17,16 +18,27 @@ import com.ccdd.picturetool.mapper.PictureMapper;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
+import com.ccdd.picturetool.model.request.picture.PictureUploadByBatch;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.UserService;
+import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -35,6 +47,7 @@ import java.util.stream.Collectors;
  * @createDate 2025-11-15 20:44:47
  */
 @Service
+@Slf4j
 public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         implements PictureService {
 
@@ -58,7 +71,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
      * @return
      */
     @Override
-    public PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser) {
+    public PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser, String pictureName) {
         PictureUploadResponse pictureUploadResponse;
         Picture picture = null;
         String uploadPathPrefix;
@@ -99,7 +112,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setId(pictureId);
         picture.setUserId(loginUser.getId());
         picture.setPictureUrl(pictureUploadResponse.getPictureUrl());
-        picture.setPictureName(pictureUploadResponse.getPictureName());
+        picture.setPictureName(pictureName == null ? pictureUploadResponse.getPictureName() : pictureName);
         picture.setPictureSize(pictureUploadResponse.getPictureSize());
         picture.setPictureWidth(pictureUploadResponse.getPictureWidth());
         picture.setPictureHeight(pictureUploadResponse.getPictureHeight());
@@ -250,6 +263,79 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 picture.setReviewStatus(PictureReviewStatusEnum.PENDING_REVIEW.getStatus());
             }
         }
+    }
+
+    @Override
+    public Integer uploadPictureByBatch(PictureUploadByBatch pictureUploadByBatch, User loginUser) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureUploadByBatch == null,
+                ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        String keyword = pictureUploadByBatch.getKeyword();
+        String pictureName = pictureUploadByBatch.getPictureName();
+        if (StrUtil.isBlank(pictureName)) {
+            pictureName = keyword;
+        }
+        Integer limit = pictureUploadByBatch.getCount();
+        if (keyword == null) {
+            keyword = "";
+        }
+
+        String encoded = URLEncoder.encode(keyword, StandardCharsets.UTF_8);
+        String url = "https://www.bing.com/images/search?q=" + encoded;
+
+        Document doc = null;
+        try {
+            doc = Jsoup.connect(url)
+                    .userAgent("Mozilla/5.0")
+                    .timeout(15000)
+                    .get();
+        } catch (IOException e) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "无法连接到Bing图片搜索");
+        }
+
+        Elements items = doc.select("a.iusc");
+
+        int count = 0;
+        for (Element item : items) {
+            if (count >= limit) {
+                break;
+            }
+
+            String imageUrl = extractImageUrl(item);
+            if (imageUrl == null || imageUrl.isEmpty()) {
+                continue;
+            }
+
+            try {
+                String picName = pictureName + "_" + (count + 1);
+                this.pictureUpload(null, imageUrl, loginUser, picName);
+                log.info("上传成功：{}", imageUrl);
+                count++;
+            } catch (Exception e) {
+                log.error("上传失败：{}", imageUrl, e);
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 从 Bing 图片节点中解析图片 URL（尽量获取原图 murl）
+     */
+    private String extractImageUrl(Element item) {
+        String mAttr = item.attr("m");
+        if (mAttr != null && !mAttr.isEmpty()) {
+            Matcher matcher = Pattern.compile("\"murl\"\\s*:\\s*\"(.*?)\"").matcher(mAttr);
+            if (matcher.find()) {
+                return matcher.group(1)
+                        .replace("\\/", "/")
+                        .replace("\\u0026", "&");
+            }
+        }
+        Element img = item.selectFirst("img");
+        if (img != null) {
+            return img.hasAttr("data-src") ? img.attr("data-src") : img.attr("src");
+        }
+        return null;
     }
 }
 

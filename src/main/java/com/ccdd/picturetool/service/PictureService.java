@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
+import com.ccdd.picturetool.model.request.picture.PictureUploadByBatch;
 import com.ccdd.picturetool.model.response.PictureResponse;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser     当前登录用户
      * @return
      */
-    PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser);
+    PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser, String pictureName);
 
     /**
      * 删除旧图片
@@ -73,4 +74,6 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser 当前登录用户
      */
     void fillReviewParams(Picture picture, User loginUser);
+
+    Integer uploadPictureByBatch(PictureUploadByBatch pictureUploadByBatch, User loginUser);
 }

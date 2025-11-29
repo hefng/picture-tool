@@ -70,7 +70,7 @@ public class PictureController {
         User loginUser = userService.getLoginUser(request);
         ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
         // 上传图片
-        PictureResponse pictureResponse = pictureService.pictureUpload(pictureId, inputSource, loginUser);
+        PictureResponse pictureResponse = pictureService.pictureUpload(pictureId, inputSource, loginUser, null);
         return ResultUtil.ok(pictureResponse);
     }
 
@@ -255,6 +255,12 @@ public class PictureController {
         return ResultUtil.ok(true);
     }
 
+    /**
+     * 图片审核
+     * @param pictureReviewRequest
+     * @param request
+     * @return
+     */
     @PostMapping("review")
     @ApiOperation("图片审核")
     public BaseResult<Boolean> reviewPicture(PictureReviewRequest pictureReviewRequest, HttpServletRequest request) {
@@ -281,6 +287,25 @@ public class PictureController {
         boolean success = pictureService.updateById(picture);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片审核失败");
         return ResultUtil.ok(true);
+    }
+
+    /**
+     * 批量上传图片
+     * @param pictureUploadByBatch
+     * @param request
+     * @return
+     */
+    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @PostMapping("/upload/batch")
+    @ApiOperation("批量上传图片")
+    public BaseResult<Integer> uploadPictureByBatch(PictureUploadByBatch pictureUploadByBatch, HttpServletRequest request) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureUploadByBatch == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        // 批量上传图片
+        Integer uploadCount = pictureService.uploadPictureByBatch(pictureUploadByBatch, loginUser);
+        return ResultUtil.ok(uploadCount);
     }
 
 }
