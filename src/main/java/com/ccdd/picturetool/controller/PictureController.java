@@ -2,7 +2,6 @@ package com.ccdd.picturetool.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -23,6 +22,7 @@ import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -40,6 +40,9 @@ public class PictureController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
 
     /**
      * 图片文件上传
@@ -193,10 +196,8 @@ public class PictureController {
         ThrowUtil.throwIf(id != null && id <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
         // 限制每页最大查询数量
         ThrowUtil.throwIf(pageSize > 50, ErrorCode.PARAMS_ERROR, "每页查询数量不能超过50");
-        // 拼接查询条件
-        Page<Picture> picturePage = pictureService.page(new Page<>(pageNum, pageSize),
-                pictureService.getQueryWrapper(picturePageQueryRequest));
-        Page<PictureResponse> pictureResponsePage = pictureService.getPictureResponsePage(picturePage);
+        // 脱敏处理
+        Page<PictureResponse> pictureResponsePage = pictureService.queryPictureResponsePage(picturePageQueryRequest);
         return ResultUtil.ok(pictureResponsePage);
     }
 
@@ -211,12 +212,7 @@ public class PictureController {
     public BaseResult<PictureResponse> queryPictureResponse(Long pictureId) {
         // 参数校验
         ThrowUtil.throwIf(pictureId == null || pictureId <= 0, ErrorCode.PARAMS_ERROR, "图片id不合法");
-        // 查询
-        Picture picture = pictureService.getById(pictureId);
-        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
-        ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
-                ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
-        PictureResponse pictureResponse = pictureService.getPictureResponse(picture);
+        PictureResponse pictureResponse = pictureService.queryPictureResponse(pictureId);
         return ResultUtil.ok(pictureResponse);
     }
 

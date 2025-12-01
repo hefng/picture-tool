@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * 腾讯云COS客户端配置类
+ * @author He_Fng
  */
 @Data
 @Configuration

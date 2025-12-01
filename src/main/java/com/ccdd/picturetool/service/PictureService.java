@@ -46,10 +46,10 @@ public interface PictureService extends IService<Picture> {
     /**
      * 获取脱敏后的图片分页响应
      *
-     * @param picturePage 图片分页
+     * @param picturePageQueryRequest 图片分页查询请求
      * @return
      */
-    Page<PictureResponse> getPictureResponsePage(Page<Picture> picturePage);
+    Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest);
 
     /**
      * 获取脱敏后的图片响应
@@ -58,6 +58,14 @@ public interface PictureService extends IService<Picture> {
      * @return
      */
     PictureResponse getPictureResponse(Picture picture);
+
+    /**
+     * 根据图片id获取脱敏后的图片响应
+     *
+     * @param pictureId 图片id
+     * @return
+     */
+    PictureResponse queryPictureResponse(Long pictureId);
 
     /**
      * 获取脱敏后的图片响应列表

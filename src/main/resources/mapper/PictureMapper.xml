@@ -33,4 +33,13 @@
         pictureFormat,createTime,updateTime,editTime,deleted,
         reviewStatus,reviewMessage,reviewTime,reviewerId
     </sql>
+
+    <select id="selectIdsAfter" resultType="long">
+        SELECT id
+        FROM picture
+        WHERE id &gt; #{lastId}
+        ORDER BY id
+            LIMIT #{limit}
+    </select>
+
 </mapper>

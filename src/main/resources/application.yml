@@ -7,6 +7,11 @@ spring:
     multipart:
       # 最大文件上传体积 2MB
       max-file-size: 2MB
+  redis:
+    host: 192.168.88.130
+    port: 6379
+    database: 1
+    timeout: 5000
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/picture_tool
@@ -40,3 +45,9 @@ knife4j:
 #    secretKey: "xxx"
 #    region: "xxx"
 #    bucket: "xxx"
+# 布隆过滤器配置
+bloom:
+  filter:
+    name: bloom-filter
+    capacity: 1000
+    falseProbability: 0.01

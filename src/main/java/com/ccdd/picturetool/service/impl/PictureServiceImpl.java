@@ -2,10 +2,15 @@ package com.ccdd.picturetool.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjUtil;
+import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ccdd.picturetool.config.CacheConfig;
+import com.ccdd.picturetool.constant.CaffeineKeyConstant;
+import com.ccdd.picturetool.constant.RedisKeyConstant;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
@@ -23,11 +28,15 @@ import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.UserService;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.qcloud.cos.utils.Md5Utils;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
@@ -37,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -62,6 +72,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private PictureUploadByURL pictureUploadByUrl;
+
+    @Resource
+    private StringRedisTemplate stringRedisTemplate;
+
+    @Resource
+    private CacheConfig cacheConfig;
 
     /**
      * 图片上传
@@ -185,17 +201,55 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     }
 
     /**
-     * 获取脱敏后的图片分页响应
+     * 查询图片分页响应
      *
-     * @param picturePage
+     * @param picturePageQueryRequest
      * @return
      */
     @Override
-    public Page<PictureResponse> getPictureResponsePage(Page<Picture> picturePage) {
-        Page<PictureResponse> pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
+    public Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest) {
+        int pageNum = picturePageQueryRequest.getPageNum();
+        int pageSize = picturePageQueryRequest.getPageSize();
+        // 查询本地缓存
+        Cache<String, String> cache = cacheConfig.caffeineInstance();
+        String queryCondition = JSONUtil.toJsonStr(picturePageQueryRequest);
+        String hashKey = Md5Utils.md5Hex(queryCondition.getBytes());
+        String caffeineKey = CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
+        String picturePageJson = cache.getIfPresent(caffeineKey);
+        Page<PictureResponse> pictureResponsePage;
+        if (StrUtil.isNotBlank(picturePageJson)) {
+            // 有缓存，直接返回缓存数据
+            log.info("从本地缓存中获取图片分页数据");
+            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
+            return pictureResponsePage;
+        }
+        // 本地无缓存，查询 Redis 是否有缓存
+        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
+        String redisKey = RedisKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
+        picturePageJson = opsForValue.get(redisKey);
+        if (StrUtil.isNotBlank(picturePageJson)) {
+            // 有缓存，直接返回缓存数据，并设置到本地缓存
+            log.info("从Redis缓存中获取图片分页数据");
+            cache.put(caffeineKey, picturePageJson);
+            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
+            return pictureResponsePage;
+        }
+        // 分页查询
+        Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
+                getQueryWrapper(picturePageQueryRequest));
+        pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
         List<Picture> pictureList = picturePage.getRecords();
         List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
         pictureResponsePage.setRecords(pictureResponseList);
+        // 将结果缓存到 Redis 设置 5 - 10 分钟过期时间
+        log.info("将图片分页数据缓存到Redis");
+        opsForValue.set(redisKey,
+                JSONUtil.toJsonStr(pictureResponsePage),
+                300 + RandomUtil.randomInt(0, 301),
+                TimeUnit.SECONDS);
+        // 设置到本地缓存
+        log.info("将图片分页数据缓存到本地缓存");
+        cache.put(CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY, JSONUtil.toJsonStr(pictureResponsePage));
         return pictureResponsePage;
     }
 
@@ -215,6 +269,42 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (user != null) {
             pictureResponse.setUserResponse(User.userToVo(user));
         }
+        return pictureResponse;
+    }
+
+    @Override
+    public PictureResponse queryPictureResponse(Long pictureId) {
+        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
+        Cache<String, String> cache = cacheConfig.caffeineInstance();
+        // 查询本地缓存
+        String caffeineKey = CaffeineKeyConstant.PICTURE_QUERY_CACHE_KEY + pictureId;
+        String pictureJson = cache.getIfPresent(caffeineKey);
+        if (StrUtil.isNotBlank(pictureJson)) {
+            log.info("从本地缓存中获取图片数据，id={}", pictureId);
+            return JSONUtil.toBean(pictureJson, PictureResponse.class);
+        }
+        // 查询 Redis 缓存
+        String redisKey = RedisKeyConstant.PICTURE_QUERY_CACHE_KEY + pictureId;
+        pictureJson = opsForValue.get(redisKey);
+        if (StrUtil.isNotBlank(pictureJson)) {
+            log.info("从Redis缓存中获取图片数据，id={}", pictureId);
+            // 写入本地缓存
+            cache.put(caffeineKey, pictureJson);
+            return JSONUtil.toBean(pictureJson, PictureResponse.class);
+        }
+        // 查询
+        Picture picture = getById(pictureId);
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
+                ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
+        PictureResponse pictureResponse = getPictureResponse(picture);
+        // 写入 Redis 缓存
+        opsForValue.set(redisKey,
+                JSONUtil.toJsonStr(pictureResponse),
+                300 + RandomUtil.randomInt(0, 301),
+                TimeUnit.SECONDS);
+        // 写入本地缓存
+        cache.put(caffeineKey, JSONUtil.toJsonStr(pictureResponse));
         return pictureResponse;
     }
 
