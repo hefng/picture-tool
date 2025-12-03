@@ -15,6 +15,7 @@ import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.manager.BloomFilterManager;
 import com.ccdd.picturetool.manager.COSManager;
 import com.ccdd.picturetool.manager.upload.PictureUploadByFile;
 import com.ccdd.picturetool.manager.upload.PictureUploadByURL;
@@ -78,6 +79,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private CacheConfig cacheConfig;
+
+    @Resource
+    private BloomFilterManager bloomFilterManager;
 
     /**
      * 图片上传
@@ -274,6 +278,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Override
     public PictureResponse queryPictureResponse(Long pictureId) {
+        // 判断布隆过滤器是否存在该图片id
+        ThrowUtil.throwIf(!bloomFilterManager.contains(String.valueOf(pictureId)),
+                ErrorCode.PARAMS_ERROR, "图片不存在");
         ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
         Cache<String, String> cache = cacheConfig.caffeineInstance();
         // 查询本地缓存

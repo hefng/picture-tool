@@ -22,7 +22,6 @@ import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.UserService;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -40,9 +39,6 @@ public class PictureController {
 
     @Resource
     private UserService userService;
-
-    @Resource
-    private StringRedisTemplate stringRedisTemplate;
 
     /**
      * 图片文件上传
