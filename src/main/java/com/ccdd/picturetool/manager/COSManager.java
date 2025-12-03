@@ -1,5 +1,6 @@
 package com.ccdd.picturetool.manager;
 
+import cn.hutool.core.io.FileUtil;
 import com.ccdd.picturetool.config.COSClientConfig;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 @Component
 public class COSManager {
@@ -38,6 +41,15 @@ public class COSManager {
             // 设置图片处理操作，获取图片信息
             PicOperations picOperations = new PicOperations();
             picOperations.setIsPicInfo(1);
+            // 设置图片转换规则，转换为webp格式
+            List<PicOperations.Rule> rules = new ArrayList<>();
+            PicOperations.Rule rule = new PicOperations.Rule();
+            rule.setBucket(cosClientConfig.getBucket());
+            rule.setRule("imageMogr2/format/webp");
+            String ruleKey = FileUtil.mainName(key) + ".webp";
+            rule.setFileId(ruleKey);
+            rules.add(rule);
+            picOperations.setRules(rules);
             putObjectRequest.setPicOperations(picOperations);
             return cosClient.putObject(putObjectRequest);
         } catch (CosServiceException serverException) {

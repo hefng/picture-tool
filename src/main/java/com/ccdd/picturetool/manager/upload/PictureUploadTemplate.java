@@ -1,5 +1,6 @@
 package com.ccdd.picturetool.manager.upload;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
 import com.ccdd.picturetool.config.COSClientConfig;
 import com.ccdd.picturetool.exception.BusinessException;
@@ -7,6 +8,7 @@ import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.manager.COSManager;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.qcloud.cos.model.PutObjectResult;
+import com.qcloud.cos.model.ciModel.persistence.CIObject;
 import com.qcloud.cos.model.ciModel.persistence.ImageInfo;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Resource;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 
 /**
  * 文件管理类
@@ -49,6 +52,14 @@ public abstract class PictureUploadTemplate {
             // 获取上传结果
             ImageInfo imageInfo = putObjectResult.getCiUploadResult().getOriginalInfo().getImageInfo();
             PictureUploadResponse pictureUploadResponse = new PictureUploadResponse();
+            List<CIObject> objectList = putObjectResult.getCiUploadResult().getProcessResults().getObjectList();
+            if (CollUtil.isNotEmpty(objectList)) {
+                CIObject compressedPic = objectList.get(0);
+                buildResult(compressedPic, pictureUploadResponse);
+                // 删除原图
+                cosManager.deleteObject(uploadPath);
+                return pictureUploadResponse;
+            }
             buildResult(imageInfo, pictureUploadResponse, uploadPath, file);
             return pictureUploadResponse;
         } catch (Exception e) {
@@ -86,6 +97,25 @@ public abstract class PictureUploadTemplate {
      * @return PutObjectResult
      */
     protected abstract PutObjectResult uploadToCOS(String uploadPath, File file, Object inputSource) throws IOException;
+
+    /**
+     * 构建返回结果
+     *
+     * @param compressedPic 压缩后的图片信息
+     * @param pictureUploadResponse 返回结果
+     */
+    private void buildResult(CIObject compressedPic, PictureUploadResponse pictureUploadResponse) {
+        int width = compressedPic.getWidth();
+        int height = compressedPic.getHeight();
+        pictureUploadResponse.setPictureUrl(cosClientConfig.getHost() + "/" + compressedPic.getKey());
+        pictureUploadResponse.setPictureName(FileUtil.mainName(compressedPic.getKey()));
+        pictureUploadResponse.setPictureSize(Long.valueOf(compressedPic.getSize()));
+        pictureUploadResponse.setPictureWidth(width);
+        pictureUploadResponse.setPictureHeight(height);
+        // 宽高比，保留四舍五入保留一位小数
+        pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
+        pictureUploadResponse.setPictureFormat(compressedPic.getFormat());
+    }
 
     /**
      * 构建返回结果
