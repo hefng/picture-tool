@@ -5,10 +5,12 @@ import com.ccdd.picturetool.mapper.PictureMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import javax.annotation.PostConstruct;
 import javax.annotation.Resource;
 import java.util.List;
 import java.util.function.Consumer;
@@ -30,6 +32,10 @@ public class BloomFilterManager {
 
     @Resource
     private RedissonClient redissonClient;
+
+    @Resource
+    private PlatformTransactionManager transactionManager;
+
 
     private RBloomFilter<String> rBloomFilter;
 
@@ -100,18 +106,22 @@ public class BloomFilterManager {
         return bloomFilterConfig.getCapacity();
     }
 
-    @PostConstruct
+    @EventListener(ApplicationReadyEvent.class)
     public void initializeBloomFilter() throws Exception {
         // 在应用启动时初始化布隆过滤器
         initBloomFilter();
-        // 扫描所有图片ID并添加到布隆过滤器
-        scanAllPictureIds(1000, pictureId -> {
-            String key = String.valueOf(pictureId);
-            add(key);
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setReadOnly(true);
+        txTemplate.execute(status -> {
+            scanAllPictureIds(1000, pictureId -> {
+                String key = String.valueOf(pictureId);
+                add(key);
+            });
+            return null;
         });
     }
 
-    @Transactional(readOnly = true)
     public void scanAllPictureIds(int batchSize, Consumer<Long> consumer) {
         long lastId = 0L;
         while (true) {

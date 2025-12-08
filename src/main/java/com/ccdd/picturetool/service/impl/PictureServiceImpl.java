@@ -138,6 +138,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPictureHeight(pictureUploadResponse.getPictureHeight());
         picture.setPictureScale(pictureUploadResponse.getPictureScale());
         picture.setPictureFormat(pictureUploadResponse.getPictureFormat());
+        picture.setThumbnailUrl(pictureUploadResponse.getThumbnailUrl());
         // 保存图片信息到数据库
         boolean success = this.saveOrUpdate(picture);
         ThrowUtil.throwIf(!success, ErrorCode.OPERATION_ERROR, "图片信息保存失败");

@@ -4,11 +4,10 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
 
 import java.io.Serializable;
 import java.util.Date;
-
-import lombok.Data;
 
 /**
  * 图片表
@@ -33,6 +32,11 @@ public class Picture implements Serializable {
      * 图片url
      */
     private String pictureUrl;
+
+    /**
+     * 缩略图url
+     */
+    private String thumbnailUrl;
 
     /**
      * 图片名称

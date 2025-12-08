@@ -8,6 +8,7 @@
             <id property="id" column="id" />
             <result property="userId" column="userId" />
             <result property="pictureUrl" column="pictureUrl" />
+            <result property="thumbnailUrl" column="thumbnailUrl" />
             <result property="pictureName" column="pictureName" />
             <result property="pictureType" column="pictureType" />
             <result property="tags" column="tags" />
@@ -28,7 +29,7 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        id,userId,pictureUrl,pictureName,pictureType,tags,
+        id,userId,pictureUrl,thumbnailUrl,pictureName,pictureType,tags,
         pictureDesc,pictureSize,pictureWidth,pictureHeight,pictureScale,
         pictureFormat,createTime,updateTime,editTime,deleted,
         reviewStatus,reviewMessage,reviewTime,reviewerId

@@ -23,6 +23,11 @@ public class PictureUploadResponse implements Serializable {
     private String pictureUrl;
 
     /**
+     * 图片缩略图url
+     */
+    private String thumbnailUrl;
+
+    /**
      * 图片大小，单位：字节
      */
     private Long pictureSize;

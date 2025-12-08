@@ -29,6 +29,11 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.List;
 
+/**
+ * 图片接口
+ *
+ * @author He_Fng
+ */
 @RequestMapping("/picture")
 @RestController("/picture")
 @Slf4j

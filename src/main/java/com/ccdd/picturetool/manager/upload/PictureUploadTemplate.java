@@ -55,7 +55,13 @@ public abstract class PictureUploadTemplate {
             List<CIObject> objectList = putObjectResult.getCiUploadResult().getProcessResults().getObjectList();
             if (CollUtil.isNotEmpty(objectList)) {
                 CIObject compressedPic = objectList.get(0);
-                buildResult(compressedPic, pictureUploadResponse);
+                // 缩略图默认等于压缩图
+                CIObject thumbnailPic = compressedPic;
+                if (objectList.size() > 1) {
+                    // 获取缩略图
+                    thumbnailPic = objectList.get(1);
+                }
+                buildResult(compressedPic, pictureUploadResponse, thumbnailPic);
                 // 删除原图
                 cosManager.deleteObject(uploadPath);
                 return pictureUploadResponse;
@@ -104,7 +110,7 @@ public abstract class PictureUploadTemplate {
      * @param compressedPic 压缩后的图片信息
      * @param pictureUploadResponse 返回结果
      */
-    private void buildResult(CIObject compressedPic, PictureUploadResponse pictureUploadResponse) {
+    private void buildResult(CIObject compressedPic, PictureUploadResponse pictureUploadResponse, CIObject thumbnailPic) {
         int width = compressedPic.getWidth();
         int height = compressedPic.getHeight();
         pictureUploadResponse.setPictureUrl(cosClientConfig.getHost() + "/" + compressedPic.getKey());
@@ -112,6 +118,7 @@ public abstract class PictureUploadTemplate {
         pictureUploadResponse.setPictureSize(Long.valueOf(compressedPic.getSize()));
         pictureUploadResponse.setPictureWidth(width);
         pictureUploadResponse.setPictureHeight(height);
+        pictureUploadResponse.setThumbnailUrl(cosClientConfig.getHost() + "/" + thumbnailPic.getKey());
         // 宽高比，保留四舍五入保留一位小数
         pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
         pictureUploadResponse.setPictureFormat(compressedPic.getFormat());

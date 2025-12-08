@@ -57,3 +57,7 @@ alter table picture
     add column reviewerId bigint comment '审核人ID';
 -- 创建审核相关索引
 create index idx_review_status on picture (reviewStatus);
+
+-- 新增图片缩略图url
+alter table picture
+    add column thumbnailUrl varchar(256) comment '图片缩略图url';

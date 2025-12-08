@@ -2,10 +2,6 @@ package com.ccdd.picturetool.model.response;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.json.JSONUtil;
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import com.ccdd.picturetool.model.entity.Picture;
 import lombok.Data;
 
@@ -34,6 +30,11 @@ public class PictureResponse implements Serializable {
      * 图片url
      */
     private String pictureUrl;
+
+    /**
+     * 图片缩略图url
+     */
+    private String thumbnailUrl;
 
     /**
      * 图片名称
