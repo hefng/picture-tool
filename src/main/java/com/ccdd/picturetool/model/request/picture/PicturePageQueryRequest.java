@@ -3,7 +3,7 @@ package com.ccdd.picturetool.model.request.picture;
 import com.ccdd.picturetool.common.PageRequest;
 import lombok.Data;
 
-import java.util.Date;
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -14,7 +14,7 @@ import java.util.List;
  * @date 2025-11-15 21:30:00
  */
 @Data
-public class PicturePageQueryRequest extends PageRequest {
+public class PicturePageQueryRequest extends PageRequest implements Serializable {
     /**
      * 图片id
      */
@@ -24,6 +24,16 @@ public class PicturePageQueryRequest extends PageRequest {
      * 上传用户id
      */
     private Long userId;
+
+    /**
+     * 空间id
+     */
+    private Long spaceId;
+
+    /**
+     * 空间id是否为空
+     */
+    private boolean spaceIdIsNull;
 
     /**
      * 图片名称

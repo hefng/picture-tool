@@ -84,6 +84,15 @@ public class BloomFilterManager {
     }
 
     /**
+     * 检查元素是否不存在于布隆过滤器
+     * @param key
+     * @return
+     */
+    public boolean notContains(String key) {
+        return !contains(key);
+    }
+
+    /**
      * 重新初始化布隆过滤器（仅在需要清空时调用）
      */
     public synchronized void reinitialize() {

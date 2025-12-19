@@ -78,4 +78,12 @@ public interface UserService extends IService<User> {
      * @return
      */
     boolean isAdmin(User loginUser);
+
+    /**
+     * 判断用户是否不为管理员
+     *
+     * @param loginUser
+     * @return
+     */
+    boolean isNotAdmin(User loginUser);
 }

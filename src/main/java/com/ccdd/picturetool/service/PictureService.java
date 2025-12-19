@@ -5,8 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
-import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
-import com.ccdd.picturetool.model.request.picture.PictureUploadByBatch;
+import com.ccdd.picturetool.model.request.picture.*;
 import com.ccdd.picturetool.model.response.PictureResponse;
 
 import java.util.List;
@@ -21,19 +20,19 @@ public interface PictureService extends IService<Picture> {
     /**
      * 图片上传
      *
-     * @param pictureId     图片id
+     * @param pictureUploadRequest    图片上传请求
      * @param inputSource  输入源，支持MultipartFile和String(url)
      * @param loginUser     当前登录用户
      * @return
      */
-    PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser, String pictureName);
+    PictureResponse pictureUpload(PictureUploadRequest pictureUploadRequest, Object inputSource, User loginUser, String pictureName);
 
     /**
      * 删除旧图片
      *
-     * @param pictureUrl 旧图片url
+     * @param oldPicture 旧图片
      */
-    void deleteOldPicture(String pictureUrl);
+    void deleteOldPicture(Picture oldPicture);
 
     /**
      * 拼接查询条件
@@ -49,7 +48,7 @@ public interface PictureService extends IService<Picture> {
      * @param picturePageQueryRequest 图片分页查询请求
      * @return
      */
-    Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest);
+    Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest, User loginUser);
 
     /**
      * 获取脱敏后的图片响应
@@ -62,10 +61,10 @@ public interface PictureService extends IService<Picture> {
     /**
      * 根据图片id获取脱敏后的图片响应
      *
-     * @param pictureId 图片id
+     * @param pictureQueryRequest 图片查询请求
      * @return
      */
-    PictureResponse queryPictureResponse(Long pictureId);
+    PictureResponse queryPictureResponse(PictureQueryRequest pictureQueryRequest, User loginUser);
 
     /**
      * 获取脱敏后的图片响应列表
@@ -83,5 +82,28 @@ public interface PictureService extends IService<Picture> {
      */
     void fillReviewParams(Picture picture, User loginUser);
 
+    /**
+     * 批量上传图片
+     *
+     * @param pictureUploadByBatch 批量上传请求
+     * @param loginUser            当前登录用户
+     * @return 上传成功数量
+     */
     Integer uploadPictureByBatch(PictureUploadByBatch pictureUploadByBatch, User loginUser);
+
+    /**
+     * 校验图片权限
+     *
+     * @param picture   图片
+     * @param loginUser 当前登录用户
+     */
+    void checkPictureAuth(Picture picture, User loginUser);
+
+    /**
+     * 编辑图片
+     *
+     * @param pictureEditRequest 图片编辑请求
+     * @param loginUser          当前登录用户
+     */
+    void editPicture(PictureEditRequest pictureEditRequest, User loginUser);
 }

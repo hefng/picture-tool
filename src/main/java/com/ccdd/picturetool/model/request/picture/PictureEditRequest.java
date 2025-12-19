@@ -24,6 +24,11 @@ public class PictureEditRequest implements Serializable {
     private Long userId;
 
     /**
+     * 空间id
+     */
+    private Long spaceId;
+
+    /**
      * 图片名称
      */
     private String pictureName;

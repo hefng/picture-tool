@@ -1,5 +1,6 @@
 package com.ccdd.picturetool.service.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.RandomUtil;
@@ -8,7 +9,6 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.ccdd.picturetool.config.CacheConfig;
 import com.ccdd.picturetool.constant.CaffeineKeyConstant;
 import com.ccdd.picturetool.constant.RedisKeyConstant;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
@@ -22,22 +22,20 @@ import com.ccdd.picturetool.manager.upload.PictureUploadByURL;
 import com.ccdd.picturetool.manager.upload.PictureUploadTemplate;
 import com.ccdd.picturetool.mapper.PictureMapper;
 import com.ccdd.picturetool.model.entity.Picture;
+import com.ccdd.picturetool.model.entity.Space;
 import com.ccdd.picturetool.model.entity.User;
-import com.ccdd.picturetool.model.request.picture.PicturePageQueryRequest;
-import com.ccdd.picturetool.model.request.picture.PictureUploadByBatch;
+import com.ccdd.picturetool.model.request.picture.*;
 import com.ccdd.picturetool.model.response.PictureResponse;
 import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
+import com.ccdd.picturetool.service.SpaceService;
 import com.ccdd.picturetool.service.UserService;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.qcloud.cos.utils.Md5Utils;
+import com.ccdd.picturetool.util.cache.CacheClient;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
@@ -75,30 +73,48 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     private PictureUploadByURL pictureUploadByUrl;
 
     @Resource
-    private StringRedisTemplate stringRedisTemplate;
-
-    @Resource
-    private CacheConfig cacheConfig;
-
-    @Resource
     private BloomFilterManager bloomFilterManager;
+
+    @Resource
+    private CacheClient cacheClient;
+
+    @Resource
+    private SpaceService spaceService;
 
     /**
      * 图片上传
      *
-     * @param pictureId
+     * @param pictureUploadRequest
      * @param inputSource
      * @return
      */
     @Override
-    public PictureResponse pictureUpload(Long pictureId, Object inputSource, User loginUser, String pictureName) {
+    public PictureResponse pictureUpload(PictureUploadRequest pictureUploadRequest, Object inputSource, User loginUser, String pictureName) {
+        Long pictureId = pictureUploadRequest.getPictureId();
+        Long spaceId = pictureUploadRequest.getSpaceId();
+        if (spaceId != null) {
+            // 校验空间是否存在
+            Space space = spaceService.getById(spaceId);
+            ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在，无法上传图片");
+        }
         PictureUploadResponse pictureUploadResponse;
         Picture picture = null;
         String uploadPathPrefix;
         if (pictureId == null) {
             // 新增图片上传逻辑
             // 构建文件上传路径前缀
-            uploadPathPrefix = String.format("public/%s", loginUser.getId());
+            if (spaceId == null) {
+                // 公共图库上传逻辑
+                uploadPathPrefix = String.format("public/%s", loginUser.getId());
+            } else {
+                // 私有空间上传逻辑
+                uploadPathPrefix = String.format("space/%s", spaceId);
+                // 不能往别人的空间上传图片
+                Space space = spaceService.getById(spaceId);
+                ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在，无法上传图片");
+                ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
+                        ErrorCode.NO_AUTH, "无权限往该空间上传图片");
+            }
         } else {
             // 更新图片上传逻辑
             // 判断图片是否存在
@@ -108,10 +124,15 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             ThrowUtil.throwIf(ObjUtil.notEqual(picture.getUserId(), loginUser.getId()) && !userService.isAdmin(loginUser),
                     ErrorCode.NO_AUTH, "无权限更新该图片");
             // 删除旧图片文件
-            String pictureUrl = picture.getPictureUrl();
-            deleteOldPicture(pictureUrl);
+            deleteOldPicture(picture);
             // 更新图片需要更新id和编辑时间
             picture.setEditTime(new Date());
+            // 校验空间是否一致
+            if (spaceId != null) {
+                // 传空间id，说明是私有空间，校验空间id是否和原本一致
+                ThrowUtil.throwIf(ObjUtil.notEqual(picture.getSpaceId(), spaceId),
+                        ErrorCode.PARAMS_ERROR, "图片空间id不匹配，无法更新");
+            }
             // 构建文件上传路径前缀
             uploadPathPrefix = String.format("public/%s", loginUser.getId());
         }
@@ -129,6 +150,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         // 填充图片审核参数
         fillReviewParams(picture, loginUser);
+        // 设置图片信息
         picture.setId(pictureId);
         picture.setUserId(loginUser.getId());
         picture.setPictureUrl(pictureUploadResponse.getPictureUrl());
@@ -139,9 +161,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPictureScale(pictureUploadResponse.getPictureScale());
         picture.setPictureFormat(pictureUploadResponse.getPictureFormat());
         picture.setThumbnailUrl(pictureUploadResponse.getThumbnailUrl());
+        picture.setSpaceId(spaceId);
         // 保存图片信息到数据库
         boolean success = this.saveOrUpdate(picture);
         ThrowUtil.throwIf(!success, ErrorCode.OPERATION_ERROR, "图片信息保存失败");
+        // 添加图片id到布隆过滤器
+        bloomFilterManager.add(String.valueOf(picture.getId()));
         // 构建返回结果
         return PictureResponse.objToVO(picture);
     }
@@ -149,16 +174,24 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     /**
      * 删除旧图片
      *
-     * @param pictureUrl
+     * @param oldPicture
      */
     @Override
-    public void deleteOldPicture(String pictureUrl) {
+    public void deleteOldPicture(Picture oldPicture) {
         // 判断图片是否被多次引用
+        String pictureUrl = oldPicture.getPictureUrl();
         long count = lambdaQuery().eq(Picture::getPictureUrl, pictureUrl).count();
-        if (count <= 1) {
-            // 删除图片文件
-            cosManager.deleteObject(pictureUrl);
+        if (count > 1) {
+            return;
         }
+        // 删除图片文件
+        cosManager.deleteObject(pictureUrl);
+        // 删除缩略图文件
+        String thumbnailUrl = oldPicture.getThumbnailUrl();
+        if (StrUtil.isBlank(thumbnailUrl)) {
+            return;
+        }
+        cosManager.deleteObject(thumbnailUrl);
     }
 
     /**
@@ -170,6 +203,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     @Override
     public QueryWrapper<Picture> getQueryWrapper(PicturePageQueryRequest picturePageQueryRequest) {
         QueryWrapper<Picture> queryWrapper = new QueryWrapper<>();
+        if (picturePageQueryRequest == null) {
+            return queryWrapper;
+        }
         Long id = picturePageQueryRequest.getId();
         Long userId = picturePageQueryRequest.getUserId();
         String pictureName = picturePageQueryRequest.getPictureName();
@@ -182,6 +218,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         String searchText = picturePageQueryRequest.getSearchText();
         String sortFiled = picturePageQueryRequest.getSortFiled();
         String sorted = picturePageQueryRequest.getSorted();
+        Long spaceId = picturePageQueryRequest.getSpaceId();
+        boolean spaceIdIsNull = picturePageQueryRequest.isSpaceIdIsNull();
+        queryWrapper.eq(ObjUtil.isNotNull(spaceId), "spaceId", spaceId);
+        queryWrapper.isNull(spaceIdIsNull, "spaceId");
         queryWrapper.eq(ObjUtil.isNotNull(id), "id", id);
         queryWrapper.eq(ObjUtil.isNotNull(userId), "userId", userId);
         queryWrapper.eq(StrUtil.isNotBlank(pictureType), "pictureType", pictureType);
@@ -212,49 +252,92 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
      * @return
      */
     @Override
-    public Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest) {
+    public Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest, User loginUser) {
         int pageNum = picturePageQueryRequest.getPageNum();
         int pageSize = picturePageQueryRequest.getPageSize();
-        // 查询本地缓存
-        Cache<String, String> cache = cacheConfig.caffeineInstance();
-        String queryCondition = JSONUtil.toJsonStr(picturePageQueryRequest);
-        String hashKey = Md5Utils.md5Hex(queryCondition.getBytes());
-        String caffeineKey = CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
-        String picturePageJson = cache.getIfPresent(caffeineKey);
+//        Long spaceId = picturePageQueryRequest.getSpaceId();
+//        Page<PictureResponse> pictureResponsePage;
+//        if (spaceId == null) {
+//            // 公共图库，使用缓存
+//        } else {
+//            // 私有图库，不使用缓存
+//        }
+//        // 查询本地缓存
+//        Cache<String, String> cache = cacheConfig.caffeineInstance();
+//        String queryCondition = JSONUtil.toJsonStr(picturePageQueryRequest);
+//        String hashKey = Md5Utils.md5Hex(queryCondition.getBytes());
+//        String caffeineKey = CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
+//        String picturePageJson = cache.getIfPresent(caffeineKey);
+//        if (StrUtil.isNotBlank(picturePageJson)) {
+//            // 有缓存，直接返回缓存数据
+//            log.info("从本地缓存中获取图片分页数据");
+//            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
+//            return pictureResponsePage;
+//        }
+//        // 本地无缓存，查询 Redis 是否有缓存
+//        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
+//        String redisKey = RedisKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
+//        picturePageJson = opsForValue.get(redisKey);
+//        if (StrUtil.isNotBlank(picturePageJson)) {
+//            // 有缓存，直接返回缓存数据，并设置到本地缓存
+//            log.info("从Redis缓存中获取图片分页数据");
+//            cache.put(caffeineKey, picturePageJson);
+//            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
+//            return pictureResponsePage;
+//        }
+//        // 分页查询
+//        Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
+//                getQueryWrapper(picturePageQueryRequest));
+//        pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
+//        List<Picture> pictureList = picturePage.getRecords();
+//        List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
+//        pictureResponsePage.setRecords(pictureResponseList);
+//        // 将结果缓存到 Redis 设置 5 - 10 分钟过期时间
+//        log.info("将图片分页数据缓存到Redis");
+//        opsForValue.set(redisKey,
+//                JSONUtil.toJsonStr(pictureResponsePage),
+//                300 + RandomUtil.randomInt(0, 301),
+//                TimeUnit.SECONDS);
+//        // 设置到本地缓存
+//        log.info("将图片分页数据缓存到本地缓存");
+//        cache.put(caffeineKey, JSONUtil.toJsonStr(pictureResponsePage));
+        Long spaceId = picturePageQueryRequest.getSpaceId();
         Page<PictureResponse> pictureResponsePage;
-        if (StrUtil.isNotBlank(picturePageJson)) {
-            // 有缓存，直接返回缓存数据
-            log.info("从本地缓存中获取图片分页数据");
-            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
-            return pictureResponsePage;
+        if (spaceId == null) {
+            pictureResponsePage = cacheClient.queryWhitSaveNull(
+                    CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY,
+                    RedisKeyConstant.PICTURE_PAGE_CACHE_KEY,
+                    picturePageQueryRequest,
+                    Page.class,
+                    key -> {
+                        // 分页查询
+                        Page<Picture> pg = page(new Page<>(pageNum, pageSize),
+                                getQueryWrapper(picturePageQueryRequest));
+                        Page<PictureResponse> picResPage = new Page<>(pg.getCurrent(), pg.getSize(), pg.getTotal());
+                        List<Picture> picList = pg.getRecords();
+                        List<PictureResponse> picResList = getPictureResponseList(picList);
+                        picResPage.setRecords(picResList);
+                        return picResPage;
+                    },
+                    300 + RandomUtil.randomInt(0, 301),
+                    TimeUnit.SECONDS
+            );
+        } else {
+            // 私有图库，不使用缓存
+            // 校验当前用户是否有权限访问该私有空间
+            Space space = spaceService.getById(spaceId);
+            ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+            if (!loginUser.getId().equals(space.getUserId()) && !userService.isAdmin(loginUser)) {
+                throw new BusinessException(ErrorCode.NO_AUTH, "无权限访问该空间图片");
+            }
+            // 分页查询
+            Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
+                    getQueryWrapper(picturePageQueryRequest));
+            pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
+            List<Picture> pictureList = picturePage.getRecords();
+            List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
+            pictureResponsePage.setRecords(pictureResponseList);
         }
-        // 本地无缓存，查询 Redis 是否有缓存
-        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
-        String redisKey = RedisKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
-        picturePageJson = opsForValue.get(redisKey);
-        if (StrUtil.isNotBlank(picturePageJson)) {
-            // 有缓存，直接返回缓存数据，并设置到本地缓存
-            log.info("从Redis缓存中获取图片分页数据");
-            cache.put(caffeineKey, picturePageJson);
-            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
-            return pictureResponsePage;
-        }
-        // 分页查询
-        Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
-                getQueryWrapper(picturePageQueryRequest));
-        pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
-        List<Picture> pictureList = picturePage.getRecords();
-        List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
-        pictureResponsePage.setRecords(pictureResponseList);
-        // 将结果缓存到 Redis 设置 5 - 10 分钟过期时间
-        log.info("将图片分页数据缓存到Redis");
-        opsForValue.set(redisKey,
-                JSONUtil.toJsonStr(pictureResponsePage),
-                300 + RandomUtil.randomInt(0, 301),
-                TimeUnit.SECONDS);
-        // 设置到本地缓存
-        log.info("将图片分页数据缓存到本地缓存");
-        cache.put(CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY, JSONUtil.toJsonStr(pictureResponsePage));
         return pictureResponsePage;
     }
 
@@ -278,41 +361,45 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     }
 
     @Override
-    public PictureResponse queryPictureResponse(Long pictureId) {
-        // 判断布隆过滤器是否存在该图片id
-        ThrowUtil.throwIf(!bloomFilterManager.contains(String.valueOf(pictureId)),
-                ErrorCode.PARAMS_ERROR, "图片不存在");
-        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
-        Cache<String, String> cache = cacheConfig.caffeineInstance();
-        // 查询本地缓存
-        String caffeineKey = CaffeineKeyConstant.PICTURE_QUERY_CACHE_KEY + pictureId;
-        String pictureJson = cache.getIfPresent(caffeineKey);
-        if (StrUtil.isNotBlank(pictureJson)) {
-            log.info("从本地缓存中获取图片数据，id={}", pictureId);
-            return JSONUtil.toBean(pictureJson, PictureResponse.class);
+    public PictureResponse queryPictureResponse(PictureQueryRequest pictureQueryRequest, User loginUser) {
+        Long pictureId = pictureQueryRequest.getPictureId();
+        Long spaceId = pictureQueryRequest.getSpaceId();
+        PictureResponse pictureResponse;
+        if (spaceId == null) {
+            // 公共图库，调用缓存接口查询
+            pictureResponse = cacheClient.queryWhitBloomFilter(
+                    CaffeineKeyConstant.PICTURE_QUERY_CACHE_KEY,
+                    RedisKeyConstant.PICTURE_QUERY_CACHE_KEY,
+                    pictureId,
+                    PictureResponse.class,
+                    key -> {
+                        // 查询
+                        Picture picture = getById(pictureId);
+                        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+                        ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
+                                ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
+                        ThrowUtil.throwIf(picture.getSpaceId() != null,
+                                ErrorCode.PARAMS_ERROR, "图片不存在");
+                        return getPictureResponse(picture);
+                    },
+                    300 + RandomUtil.randomInt(0, 301),
+                    TimeUnit.SECONDS
+            );
+        } else {
+            // 私有空间，校验当前用户是否有权限访问该私有空间
+            // 校验当前用户是否有权限访问该私有空间
+            Space space = spaceService.getById(spaceId);
+            ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+            if (!loginUser.getId().equals(space.getUserId()) && !userService.isAdmin(loginUser)) {
+                throw new BusinessException(ErrorCode.NO_AUTH, "无权限访问该空间图片");
+            }
+            // 查询
+            Picture picture = getById(pictureId);
+            ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+            ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
+                    ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
+            pictureResponse = getPictureResponse(picture);
         }
-        // 查询 Redis 缓存
-        String redisKey = RedisKeyConstant.PICTURE_QUERY_CACHE_KEY + pictureId;
-        pictureJson = opsForValue.get(redisKey);
-        if (StrUtil.isNotBlank(pictureJson)) {
-            log.info("从Redis缓存中获取图片数据，id={}", pictureId);
-            // 写入本地缓存
-            cache.put(caffeineKey, pictureJson);
-            return JSONUtil.toBean(pictureJson, PictureResponse.class);
-        }
-        // 查询
-        Picture picture = getById(pictureId);
-        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
-        ThrowUtil.throwIf(ObjUtil.notEqual(picture.getReviewStatus(), PictureReviewStatusEnum.ACCEPTED.getStatus()),
-                ErrorCode.NO_AUTH, "图片未通过审核，无法访问");
-        PictureResponse pictureResponse = getPictureResponse(picture);
-        // 写入 Redis 缓存
-        opsForValue.set(redisKey,
-                JSONUtil.toJsonStr(pictureResponse),
-                300 + RandomUtil.randomInt(0, 301),
-                TimeUnit.SECONDS);
-        // 写入本地缓存
-        cache.put(caffeineKey, JSONUtil.toJsonStr(pictureResponse));
         return pictureResponse;
     }
 
@@ -352,13 +439,25 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     @Override
     public void fillReviewParams(Picture picture, User loginUser) {
         if (loginUser != null) {
+            Long spaceId = picture.getSpaceId();
             if (userService.isAdmin(loginUser)) {
+                // 如果是管理员上传，默认通过审核
                 picture.setReviewerId(loginUser.getId());
                 picture.setReviewTime(new Date());
                 picture.setReviewStatus(PictureReviewStatusEnum.ACCEPTED.getStatus());
                 picture.setReviewMessage("管理员默认通过");
             } else {
-                picture.setReviewStatus(PictureReviewStatusEnum.PENDING_REVIEW.getStatus());
+                // 非管理员上传图片
+                if (spaceId != null) {
+                    // 私有空间上传，默认通过审核
+                    picture.setReviewerId(loginUser.getId());
+                    picture.setReviewTime(new Date());
+                    picture.setReviewStatus(PictureReviewStatusEnum.ACCEPTED.getStatus());
+                    picture.setReviewMessage("私有空间上传，默认通过");
+                } else {
+                    // 公共图库上传，设置为待审核
+                    picture.setReviewStatus(PictureReviewStatusEnum.PENDING_REVIEW.getStatus());
+                }
             }
         }
     }
@@ -414,6 +513,55 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             }
         }
         return count;
+    }
+
+    /**
+     * 校验图片访问权限
+     *
+     * @param picture   图片
+     * @param loginUser 当前登录用户
+     */
+    @Override
+    public void checkPictureAuth(Picture picture, User loginUser) {
+        Long spaceId = picture.getSpaceId();
+        if (spaceId == null) {
+            // 公共图库，校验是否为管理员或者图片创建人
+            ThrowUtil.throwIf(!userService.isAdmin(loginUser) && !ObjUtil.equal(picture.getUserId(), loginUser.getId()),
+                    ErrorCode.NO_AUTH, "无权限访问该图片");
+        } else {
+            // 私有空间，校验是否为空间管理员
+            ThrowUtil.throwIf(ObjUtil.notEqual(picture.getUserId(), loginUser.getId()),
+                    ErrorCode.NO_AUTH, "无权限访问该图片");
+        }
+    }
+
+    /**
+     * 编辑图片
+     *
+     * @param pictureEditRequest 图片编辑请求
+     * @param loginUser          当前登录用户
+     */
+    @Override
+    public void editPicture(PictureEditRequest pictureEditRequest, User loginUser) {
+        Long pictureId = pictureEditRequest.getId();
+        // 判断图片是否存在
+        Picture picture = lambdaQuery().eq(Picture::getId, pictureId).one();
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 判断空间是否存在
+        boolean exists = spaceService.lambdaQuery().eq(Space::getId, picture.getSpaceId()).exists();
+        ThrowUtil.throwIf(!exists, ErrorCode.PARAMS_ERROR, "图片所属空间不存在，无法编辑图片");
+        // 校验权限
+        checkPictureAuth(picture, loginUser);
+        // 更新图片信息
+        BeanUtil.copyProperties(pictureEditRequest, picture);
+        List<String> tags = pictureEditRequest.getTags();
+        if (CollUtil.isNotEmpty(tags)) {
+            picture.setTags(JSONUtil.toJsonStr(tags));
+        }
+        // 填充图片审核参数
+        fillReviewParams(picture, loginUser);
+        boolean success = updateById(picture);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片更新失败");
     }
 
     /**

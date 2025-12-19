@@ -27,6 +27,11 @@ public class PictureResponse implements Serializable {
     private Long userId;
 
     /**
+     * 空间id
+     */
+    private Long spaceId;
+
+    /**
      * 图片url
      */
     private String pictureUrl;

@@ -12,11 +12,11 @@ public interface RedisKeyConstant {
     /**
      * 图片分页缓存键
      */
-    String PICTURE_PAGE_CACHE_KEY = PICTURE_TOOL + "picture:page:";
+    String PICTURE_PAGE_CACHE_KEY = PICTURE_TOOL + "picture:page";
 
     /**
      * 单个图片查询缓存键
      */
-    String PICTURE_QUERY_CACHE_KEY = PICTURE_TOOL + "picture:query:";
+    String PICTURE_QUERY_CACHE_KEY = PICTURE_TOOL + "picture:query";
 
 }

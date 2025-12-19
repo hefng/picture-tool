@@ -7,6 +7,7 @@
     <resultMap id="BaseResultMap" type="com.ccdd.picturetool.model.entity.Picture">
             <id property="id" column="id" />
             <result property="userId" column="userId" />
+        <result property="spaceId" column="spaceId"/>
             <result property="pictureUrl" column="pictureUrl" />
             <result property="thumbnailUrl" column="thumbnailUrl" />
             <result property="pictureName" column="pictureName" />
@@ -29,7 +30,8 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        id,userId,pictureUrl,thumbnailUrl,pictureName,pictureType,tags,
+        id
+        ,userId,spaceId,pictureUrl,thumbnailUrl,pictureName,pictureType,tags,
         pictureDesc,pictureSize,pictureWidth,pictureHeight,pictureScale,
         pictureFormat,createTime,updateTime,editTime,deleted,
         reviewStatus,reviewMessage,reviewTime,reviewerId
@@ -39,6 +41,8 @@
         SELECT id
         FROM picture
         WHERE id &gt; #{lastId}
+        AND spaceId IS NULL
+        AND deleted = 0
         ORDER BY id
             LIMIT #{limit}
     </select>

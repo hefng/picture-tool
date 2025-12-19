@@ -24,6 +24,11 @@ public class PictureUploadRequest implements Serializable {
     MultipartFile multipartFile;
 
     /**
+     * 空间id
+     */
+    private Long spaceId;
+
+    /**
      * 图片URL
      */
     String url;

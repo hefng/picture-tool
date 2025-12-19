@@ -213,6 +213,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     public boolean isAdmin(User loginUser) {
         return loginUser != null && loginUser.getUserRole().equals(UserConstant.ADMIN_ROLE);
     }
+
+    @Override
+    public boolean isNotAdmin(User loginUser) {
+        return !isAdmin(loginUser);
+    }
 }
 
 
