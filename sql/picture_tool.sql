@@ -53,11 +53,34 @@ create index idx_picture_type on picture (pictureType);
 alter table picture
     add column reviewStatus int default 0 not null comment '图片审核状态 0-未审核 1-审核通过 2-审核不通过',
     add column reviewMessage varchar(256) comment '审核不通过原因',
-    add column reviewTime datetime comment '审核时间',
-    add column reviewerId bigint comment '审核人ID';
+    add column reviewTime   datetime comment '审核时间',
+    add column reviewerId   bigint comment '审核人ID';
 -- 创建审核相关索引
 create index idx_review_status on picture (reviewStatus);
 
 -- 新增图片缩略图url
 alter table picture
     add column thumbnailUrl varchar(256) comment '图片缩略图url';
+
+-- 空间表
+create table if not exists space
+(
+    id         bigint auto_increment primary key comment '空间ID',
+    userId     bigint                                                         not null comment '创建用户ID',
+    spaceName  varchar(100)                                                   not null comment '空间名称',
+    totalSize  bigint                                                         not null comment '空间总大小，单位：字节',
+    totalCount int                                                            not null comment '空间总图片数量',
+    usedSize   bigint   default 0                                             not null comment '已使用大小，单位：字节',
+    usedCount  int      default 0                                             not null comment '已使用图片数量',
+    spaceType  int                                                            not null comment '空间类型 0-普通 1-高级 2-旗舰',
+    createTime datetime default current_timestamp                             not null comment '创建时间',
+    updateTime datetime default current_timestamp on update current_timestamp not null comment '更新时间',
+    editTime   datetime default current_timestamp                             not null comment '最后编辑时间',
+    deleted    tinyint  default 0                                             not null comment '逻辑删除 0-未删除 1-已删除',
+    index idx_spaceName (spaceName),
+    index idx_userId (userId)
+) comment '空间表';
+
+-- 给图片表添加空间id字段
+alter table picture
+    add column spaceId bigint comment '空间id';
