@@ -9,6 +9,7 @@
             <result property="userId" column="userId" />
         <result property="spaceId" column="spaceId"/>
             <result property="pictureUrl" column="pictureUrl" />
+            <result property="pictureColor" column="pictureColor" />
             <result property="thumbnailUrl" column="thumbnailUrl" />
             <result property="pictureName" column="pictureName" />
             <result property="pictureType" column="pictureType" />
@@ -31,7 +32,7 @@
 
     <sql id="Base_Column_List">
         id
-        ,userId,spaceId,pictureUrl,thumbnailUrl,pictureName,pictureType,tags,
+        ,userId,spaceId,pictureUrl,thumbnailUrl,pictureName,pictureType,tags,pictureColor,
         pictureDesc,pictureSize,pictureWidth,pictureHeight,pictureScale,
         pictureFormat,createTime,updateTime,editTime,deleted,
         reviewStatus,reviewMessage,reviewTime,reviewerId

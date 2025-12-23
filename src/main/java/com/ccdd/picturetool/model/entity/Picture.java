@@ -128,6 +128,11 @@ public class Picture implements Serializable {
      */
     private Integer deleted;
 
+    /**
+     * 图片主色调
+     */
+    private String pictureColor;
+
     @TableField(exist = false)
     private static final long serialVersionUID = 1L;
 }

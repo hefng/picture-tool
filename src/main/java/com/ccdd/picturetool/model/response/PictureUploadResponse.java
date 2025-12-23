@@ -52,6 +52,11 @@ public class PictureUploadResponse implements Serializable {
      */
     private String pictureFormat;
 
+    /**
+     * 图片颜色
+     */
+    private String pictureColor;
+
     private static final long serialVersionUID = 1L;
 
 }

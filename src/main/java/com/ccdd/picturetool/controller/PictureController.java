@@ -296,4 +296,18 @@ public class PictureController {
         return ResultUtil.ok(uploadCount);
     }
 
+    /**
+     * 根据颜色相似度查询图片
+     *
+     */
+    @PostMapping("/query/color")
+    @ApiOperation("根据颜色相似度查询图片")
+    public BaseResult<List<PictureResponse>> queryPictureByColor(PictureQueryByColorRequest pictureQueryByColorRequest,
+                                                                 HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        List<PictureResponse> pictureResponseList = pictureService.queryPictureByColor(pictureQueryByColorRequest.getSpaceId(),
+                pictureQueryByColorRequest.getColorHex(), loginUser);
+        return ResultUtil.ok(pictureResponseList);
+    }
 }

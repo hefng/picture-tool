@@ -84,3 +84,7 @@ create table if not exists space
 -- 给图片表添加空间id字段
 alter table picture
     add column spaceId bigint comment '空间id';
+
+-- 给图片表添加图片颜色字段
+alter table picture
+    add column pictureColor varchar(16) comment '图片主色调，十六进制颜色值';

@@ -30,6 +30,7 @@ import com.ccdd.picturetool.model.response.PictureUploadResponse;
 import com.ccdd.picturetool.service.PictureService;
 import com.ccdd.picturetool.service.SpaceService;
 import com.ccdd.picturetool.service.UserService;
+import com.ccdd.picturetool.util.ColorSimilarityUtil;
 import com.ccdd.picturetool.util.cache.CacheClient;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
@@ -39,9 +40,11 @@ import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.awt.*;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -149,6 +152,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             picture = new Picture();
         }
         // 填充图片审核参数
+        picture.setSpaceId(spaceId);
         fillReviewParams(picture, loginUser);
         // 设置图片信息
         picture.setId(pictureId);
@@ -161,7 +165,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         picture.setPictureScale(pictureUploadResponse.getPictureScale());
         picture.setPictureFormat(pictureUploadResponse.getPictureFormat());
         picture.setThumbnailUrl(pictureUploadResponse.getThumbnailUrl());
-        picture.setSpaceId(spaceId);
+        picture.setPictureColor(pictureUploadResponse.getPictureColor());
         // 保存图片信息到数据库
         boolean success = this.saveOrUpdate(picture);
         ThrowUtil.throwIf(!success, ErrorCode.OPERATION_ERROR, "图片信息保存失败");
@@ -219,6 +223,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         String sortFiled = picturePageQueryRequest.getSortFiled();
         String sorted = picturePageQueryRequest.getSorted();
         Long spaceId = picturePageQueryRequest.getSpaceId();
+        Date beginEditTime = picturePageQueryRequest.getBeginEditTime();
+        Date endEditTime = picturePageQueryRequest.getEndEditTime();
         boolean spaceIdIsNull = picturePageQueryRequest.isSpaceIdIsNull();
         queryWrapper.eq(ObjUtil.isNotNull(spaceId), "spaceId", spaceId);
         queryWrapper.isNull(spaceIdIsNull, "spaceId");
@@ -230,6 +236,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         queryWrapper.eq(StrUtil.isNotBlank(pictureFormat), "pictureFormat", pictureFormat);
         queryWrapper.eq("reviewStatus", PictureReviewStatusEnum.ACCEPTED.getStatus());
         queryWrapper.orderBy(StrUtil.isNotBlank(sortFiled), "asc".equals(sorted), sortFiled);
+        queryWrapper.ge(ObjUtil.isNotNull(beginEditTime), "editTime", beginEditTime);
+        queryWrapper.lt(ObjUtil.isNotNull(endEditTime), "editTime", endEditTime);
         // Json 数组查询
         if (CollUtil.isNotEmpty(tags)) {
             for (String tag : tags) {
@@ -242,7 +250,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                     .or()
                     .like("pictureDesc", pictureDesc));
         }
-        return queryWrapper;
+         return queryWrapper;
     }
 
     /**
@@ -331,7 +339,7 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 throw new BusinessException(ErrorCode.NO_AUTH, "无权限访问该空间图片");
             }
             // 分页查询
-            Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
+            Page<Picture> picturePage = this.page(new Page<>(pageNum, pageSize),
                     getQueryWrapper(picturePageQueryRequest));
             pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
             List<Picture> pictureList = picturePage.getRecords();
@@ -562,6 +570,53 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         fillReviewParams(picture, loginUser);
         boolean success = updateById(picture);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片更新失败");
+    }
+
+    /**
+     * 根据颜色相似度查询图片
+     *
+     * @param spaceId  空间ID
+     * @param colorHex 颜色十六进制值
+     * @param loginUser 当前登录用户
+     */
+    @Override
+    public List<PictureResponse> queryPictureByColor(Long spaceId, String colorHex, User loginUser) {
+        // 参数校验
+        ThrowUtil.throwIf(ObjUtil.isNull(spaceId),
+                ErrorCode.PARAMS_ERROR, "空间ID不能为空");
+        ThrowUtil.throwIf(StrUtil.isBlank(colorHex),
+                ErrorCode.PARAMS_ERROR, "颜色十六进制值格式不正确");
+        ThrowUtil.throwIf(ObjUtil.isNull(loginUser),
+                ErrorCode.NO_LOGIN, "用户未登录，无法访问私有空间图片");
+        // 校验空间是否存在
+        Space space = spaceService.getById(spaceId);
+        ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+        // 校验空间权限
+        ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
+                ErrorCode.NO_AUTH, "无权限访问该空间图片");
+        // 查询当前空间的所有 有图片颜色的图片
+        List<Picture> pictureList = lambdaQuery()
+                .eq(Picture::getSpaceId, spaceId)
+                .isNotNull(Picture::getPictureColor)
+                .list();
+        // 没有图片颜色，直接返回空列表
+        if (CollUtil.isEmpty(pictureList)) {
+            return CollUtil.newArrayList();
+        }
+        // 有图片颜色，计算颜色相似度，取相似度最高的前 50 张图片
+        List<PictureResponse> pictureResponseList = pictureList.stream()
+                .sorted(Comparator.comparingDouble(picture -> {
+                    String picColorHex = picture.getPictureColor();
+                    Color c1 = Color.decode(colorHex);
+                    Color c2 = Color.decode(picColorHex);
+                    // 计算颜色相似度
+                    return -ColorSimilarityUtil.getSimilarityScore(c1, c2);
+                }))
+                .limit(50)
+                .map(PictureResponse::objToVO)
+                .collect(Collectors.toList());
+        // 返回
+        return pictureResponseList;
     }
 
     /**

@@ -4,6 +4,7 @@ import com.ccdd.picturetool.common.PageRequest;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -74,6 +75,16 @@ public class PicturePageQueryRequest extends PageRequest implements Serializable
      * 搜索词，同时搜索描述和图片名称
      */
     private String searchText;
+
+    /**
+     * 开始编辑时间
+     */
+    private Date beginEditTime;
+
+    /**
+     * 结束编辑时间
+     */
+    private Date endEditTime;
 
     private static final long serialVersionUID = 1L;
 }

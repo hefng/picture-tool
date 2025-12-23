@@ -107,6 +107,11 @@ public class PictureResponse implements Serializable {
     private UserResponse userResponse;
 
     /**
+     * 图片颜色
+     */
+    private String pictureColor;
+
+    /**
      * 图片类转图片响应类
      */
     public static PictureResponse objToVO(Picture picture) {

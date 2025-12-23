@@ -106,4 +106,13 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser          当前登录用户
      */
     void editPicture(PictureEditRequest pictureEditRequest, User loginUser);
+
+    /**
+     * 根据颜色查询图片
+     *
+     * @param spaceId   空间id
+     * @param colorHex  颜色十六进制值
+     * @param loginUser 当前登录用户
+     */
+    List<PictureResponse> queryPictureByColor(Long spaceId, String colorHex, User loginUser);
 }

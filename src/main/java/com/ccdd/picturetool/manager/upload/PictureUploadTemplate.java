@@ -61,7 +61,7 @@ public abstract class PictureUploadTemplate {
                     // 获取缩略图
                     thumbnailPic = objectList.get(1);
                 }
-                buildResult(compressedPic, pictureUploadResponse, thumbnailPic);
+                buildResult(compressedPic, pictureUploadResponse, thumbnailPic, imageInfo);
                 // 删除原图
                 cosManager.deleteObject(uploadPath);
                 return pictureUploadResponse;
@@ -110,7 +110,8 @@ public abstract class PictureUploadTemplate {
      * @param compressedPic 压缩后的图片信息
      * @param pictureUploadResponse 返回结果
      */
-    private void buildResult(CIObject compressedPic, PictureUploadResponse pictureUploadResponse, CIObject thumbnailPic) {
+    private void buildResult(CIObject compressedPic, PictureUploadResponse pictureUploadResponse,
+                             CIObject thumbnailPic, ImageInfo imageInfo) {
         int width = compressedPic.getWidth();
         int height = compressedPic.getHeight();
         pictureUploadResponse.setPictureUrl(cosClientConfig.getHost() + "/" + compressedPic.getKey());
@@ -119,6 +120,7 @@ public abstract class PictureUploadTemplate {
         pictureUploadResponse.setPictureWidth(width);
         pictureUploadResponse.setPictureHeight(height);
         pictureUploadResponse.setThumbnailUrl(cosClientConfig.getHost() + "/" + thumbnailPic.getKey());
+        pictureUploadResponse.setPictureColor(imageInfo.getAve());
         // 宽高比，保留四舍五入保留一位小数
         pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
         pictureUploadResponse.setPictureFormat(compressedPic.getFormat());
@@ -132,7 +134,8 @@ public abstract class PictureUploadTemplate {
      * @param uploadPath            上传路径
      * @param file                  上传文件
      */
-    private void buildResult(ImageInfo imageInfo, PictureUploadResponse pictureUploadResponse, String uploadPath, File file) {
+    private void buildResult(ImageInfo imageInfo, PictureUploadResponse pictureUploadResponse,
+                             String uploadPath, File file) {
         String format = imageInfo.getFormat();
         int width = imageInfo.getWidth();
         int height = imageInfo.getHeight();
@@ -141,6 +144,7 @@ public abstract class PictureUploadTemplate {
         pictureUploadResponse.setPictureSize(FileUtil.size(file));
         pictureUploadResponse.setPictureWidth(width);
         pictureUploadResponse.setPictureHeight(height);
+        pictureUploadResponse.setPictureColor(imageInfo.getAve());
         // 宽高比，保留四舍五入保留一位小数
         pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
         pictureUploadResponse.setPictureFormat(format);
