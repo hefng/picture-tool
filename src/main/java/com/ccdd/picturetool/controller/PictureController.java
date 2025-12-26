@@ -300,7 +300,7 @@ public class PictureController {
      * 根据颜色相似度查询图片
      *
      */
-    @PostMapping("/query/color")
+    @GetMapping("/query/color")
     @ApiOperation("根据颜色相似度查询图片")
     public BaseResult<List<PictureResponse>> queryPictureByColor(PictureQueryByColorRequest pictureQueryByColorRequest,
                                                                  HttpServletRequest request) {
@@ -309,5 +309,19 @@ public class PictureController {
         List<PictureResponse> pictureResponseList = pictureService.queryPictureByColor(pictureQueryByColorRequest.getSpaceId(),
                 pictureQueryByColorRequest.getColorHex(), loginUser);
         return ResultUtil.ok(pictureResponseList);
+    }
+
+    @PostMapping("/edit/batch")
+    @ApiOperation("批量编辑图片")
+    public BaseResult<Boolean> editPictureByBatch(PictureEditBatchRequest pictureEditBatchRequest, HttpServletRequest request) {
+        // 参数校验
+        ThrowUtil.throwIf(pictureEditBatchRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        Long spaceId = pictureEditBatchRequest.getSpaceId();
+        ThrowUtil.throwIf(spaceId == null || spaceId <= 0, ErrorCode.PARAMS_ERROR, "空间id不合法");
+        // 获取当前登录用户
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        pictureService.editPictureByBatch(pictureEditBatchRequest, loginUser);
+        return ResultUtil.ok(true);
     }
 }

@@ -37,6 +37,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
@@ -65,6 +66,10 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private COSManager cosManager;
+
+    @Resource
+    @Lazy
+    private PictureService pictureService;
 
     @Resource
     private UserService userService;
@@ -617,6 +622,58 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 .collect(Collectors.toList());
         // 返回
         return pictureResponseList;
+    }
+
+    /**
+     * 批量编辑图片
+     *
+     * @param pictureEditBatchRequest 图片批量编辑请求
+     * @param loginUser               当前登录用户
+     */
+    @Override
+    public void editPictureByBatch(PictureEditBatchRequest pictureEditBatchRequest, User loginUser) {
+        // 参数校验
+        List<Long> ids = pictureEditBatchRequest.getIds();
+        Long spaceId = pictureEditBatchRequest.getSpaceId();
+        String nameRule = pictureEditBatchRequest.getNameRule();
+        String pictureType = pictureEditBatchRequest.getPictureType();
+        List<String> tags = pictureEditBatchRequest.getTags();
+        ThrowUtil.throwIf(CollUtil.isEmpty(ids),
+                ErrorCode.PARAMS_ERROR, "图片ID列表不能为空");
+        ThrowUtil.throwIf(ObjUtil.isNull(spaceId),
+                ErrorCode.PARAMS_ERROR, "空间ID不能为空");
+        // 校验权限
+        Space space = spaceService.getById(spaceId);
+        ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+        ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
+                ErrorCode.NO_AUTH, "无权限往该空间编辑图片");
+        // 查询图片列表
+        List<Picture> pictureList = lambdaQuery()
+                .select(Picture::getId, Picture::getSpaceId)
+                .in(Picture::getId, ids)
+                .list();
+        if (CollUtil.isEmpty(pictureList)) {
+            return;
+        }
+        int count = 1;
+        for (Picture picture : pictureList) {
+            ThrowUtil.throwIf(ObjUtil.notEqual(picture.getSpaceId(), spaceId),
+                    ErrorCode.PARAMS_ERROR, "图片ID：" + picture.getId() + "，不属于该空间，无法编辑");
+            // 更新图片类型
+            if (StrUtil.isNotBlank(pictureType)) {
+                picture.setPictureType(pictureType);
+            }
+            // 更新图片标签
+            if (CollUtil.isNotEmpty(tags)) {
+                picture.setTags(JSONUtil.toJsonStr(tags));
+            }
+            if (StrUtil.isNotBlank(nameRule)) {
+                String newName = nameRule.replaceAll("\\{序号}", String.valueOf(count++));
+                picture.setPictureName(newName);
+            }
+        }
+        boolean success = pictureService.updateBatchById(pictureList);
+        ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片批量更新失败");
     }
 
     /**

@@ -115,4 +115,12 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser 当前登录用户
      */
     List<PictureResponse> queryPictureByColor(Long spaceId, String colorHex, User loginUser);
+
+    /**
+     * 批量编辑图片
+     *
+     * @param pictureEditBatchRequest 图片批量编辑请求
+     * @param loginUser               当前登录用户
+     */
+    void editPictureByBatch(PictureEditBatchRequest pictureEditBatchRequest, User loginUser);
 }
