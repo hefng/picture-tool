@@ -121,6 +121,7 @@ public abstract class PictureUploadTemplate {
         pictureUploadResponse.setPictureHeight(height);
         pictureUploadResponse.setThumbnailUrl(cosClientConfig.getHost() + "/" + thumbnailPic.getKey());
         pictureUploadResponse.setPictureColor(imageInfo.getAve());
+        pictureUploadResponse.setUploadPath(compressedPic.getKey());
         // 宽高比，保留四舍五入保留一位小数
         pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
         pictureUploadResponse.setPictureFormat(compressedPic.getFormat());
@@ -145,6 +146,7 @@ public abstract class PictureUploadTemplate {
         pictureUploadResponse.setPictureWidth(width);
         pictureUploadResponse.setPictureHeight(height);
         pictureUploadResponse.setPictureColor(imageInfo.getAve());
+        pictureUploadResponse.setUploadPath(uploadPath);
         // 宽高比，保留四舍五入保留一位小数
         pictureUploadResponse.setPictureScale(Math.round((double) width / height * 10) / 10.0);
         pictureUploadResponse.setPictureFormat(format);

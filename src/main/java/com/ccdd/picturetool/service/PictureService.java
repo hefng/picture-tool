@@ -133,4 +133,12 @@ public interface PictureService extends IService<Picture> {
      * @return
      */
     CreatePictureOutPaintingResponse createPictureOutPainting(CreatePictureOutPaintingRequest createPictureOutPaintingRequest, User loginUser);
+
+    /**
+     * 图片标签检测
+     *
+     * @param objectKey 图片在cos中的名称
+     * @return
+     */
+    List<String> detectImageLabels(String objectKey);
 }

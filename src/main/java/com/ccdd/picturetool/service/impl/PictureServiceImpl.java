@@ -12,6 +12,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.ccdd.picturetool.api.aliyun.AliYunAiApi;
 import com.ccdd.picturetool.api.aliyun.model.request.CreatePictureOutPaintingRequest;
 import com.ccdd.picturetool.api.aliyun.model.response.CreatePictureOutPaintingResponse;
+import com.ccdd.picturetool.api.cos.COSApi;
 import com.ccdd.picturetool.constant.CaffeineKeyConstant;
 import com.ccdd.picturetool.constant.RedisKeyConstant;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
@@ -35,6 +36,8 @@ import com.ccdd.picturetool.service.SpaceService;
 import com.ccdd.picturetool.service.UserService;
 import com.ccdd.picturetool.util.ColorSimilarityUtil;
 import com.ccdd.picturetool.util.cache.CacheClient;
+import com.qcloud.cos.model.ciModel.image.ImageLabelResponse;
+import com.qcloud.cos.model.ciModel.image.Label;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -48,10 +51,8 @@ import java.awt.*;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Comparator;
-import java.util.Date;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -94,6 +95,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private AliYunAiApi aliYunAiApi;
+
+    @Resource
+    private COSApi cosApi;
 
     /**
      * 图片上传
@@ -161,6 +165,11 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         if (picture == null) {
             // 如果是新增图片，则需要new一个picture对象
             picture = new Picture();
+        }
+        // 自动生成图片标签
+        List<String> labels = detectImageLabels(pictureUploadResponse.getUploadPath());
+        if (CollUtil.isNotEmpty(labels)) {
+            picture.setTags(JSONUtil.toJsonStr(labels));
         }
         // 填充图片审核参数
         picture.setSpaceId(spaceId);
@@ -274,52 +283,6 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     public Page<PictureResponse> queryPictureResponsePage(PicturePageQueryRequest picturePageQueryRequest, User loginUser) {
         int pageNum = picturePageQueryRequest.getPageNum();
         int pageSize = picturePageQueryRequest.getPageSize();
-//        Long spaceId = picturePageQueryRequest.getSpaceId();
-//        Page<PictureResponse> pictureResponsePage;
-//        if (spaceId == null) {
-//            // 公共图库，使用缓存
-//        } else {
-//            // 私有图库，不使用缓存
-//        }
-//        // 查询本地缓存
-//        Cache<String, String> cache = cacheConfig.caffeineInstance();
-//        String queryCondition = JSONUtil.toJsonStr(picturePageQueryRequest);
-//        String hashKey = Md5Utils.md5Hex(queryCondition.getBytes());
-//        String caffeineKey = CaffeineKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
-//        String picturePageJson = cache.getIfPresent(caffeineKey);
-//        if (StrUtil.isNotBlank(picturePageJson)) {
-//            // 有缓存，直接返回缓存数据
-//            log.info("从本地缓存中获取图片分页数据");
-//            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
-//            return pictureResponsePage;
-//        }
-//        // 本地无缓存，查询 Redis 是否有缓存
-//        ValueOperations<String, String> opsForValue = stringRedisTemplate.opsForValue();
-//        String redisKey = RedisKeyConstant.PICTURE_PAGE_CACHE_KEY + ":" + hashKey;
-//        picturePageJson = opsForValue.get(redisKey);
-//        if (StrUtil.isNotBlank(picturePageJson)) {
-//            // 有缓存，直接返回缓存数据，并设置到本地缓存
-//            log.info("从Redis缓存中获取图片分页数据");
-//            cache.put(caffeineKey, picturePageJson);
-//            pictureResponsePage = JSONUtil.toBean(picturePageJson, Page.class);
-//            return pictureResponsePage;
-//        }
-//        // 分页查询
-//        Page<Picture> picturePage = page(new Page<>(pageNum, pageSize),
-//                getQueryWrapper(picturePageQueryRequest));
-//        pictureResponsePage = new Page<>(picturePage.getCurrent(), picturePage.getSize(), picturePage.getTotal());
-//        List<Picture> pictureList = picturePage.getRecords();
-//        List<PictureResponse> pictureResponseList = getPictureResponseList(pictureList);
-//        pictureResponsePage.setRecords(pictureResponseList);
-//        // 将结果缓存到 Redis 设置 5 - 10 分钟过期时间
-//        log.info("将图片分页数据缓存到Redis");
-//        opsForValue.set(redisKey,
-//                JSONUtil.toJsonStr(pictureResponsePage),
-//                300 + RandomUtil.randomInt(0, 301),
-//                TimeUnit.SECONDS);
-//        // 设置到本地缓存
-//        log.info("将图片分页数据缓存到本地缓存");
-//        cache.put(caffeineKey, JSONUtil.toJsonStr(pictureResponsePage));
         Long spaceId = picturePageQueryRequest.getSpaceId();
         Page<PictureResponse> pictureResponsePage;
         if (spaceId == null) {
@@ -709,6 +672,31 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         input.setImageUrl(picture.getPictureUrl());
         request.setInput(input);
         return aliYunAiApi.createPictureOutPainting(request);
+    }
+
+    /**
+     * 图片标签检测
+     *
+     * @param objectKey 图片在cos中的名称
+     * @return
+     */
+    @Override
+    public List<String> detectImageLabels(String objectKey) {
+        // 校验参数
+        ThrowUtil.throwIf(StrUtil.isBlank(objectKey),
+                ErrorCode.PARAMS_ERROR, "图片对象键不能为空");
+        // 调用接口
+        ImageLabelResponse imageLabelResponse = cosApi.detectImageLabels(objectKey);
+        List<Label> recognitionResult = Optional.ofNullable(imageLabelResponse.getRecognitionResult())
+                .orElseThrow(() -> new BusinessException(ErrorCode.SYSTEM_ERROR, "图片标签检测失败"));
+        // 获取最高置信度的标签
+        Label label = recognitionResult.get(0);
+        // 封装图片标签信息
+        List<String> labels = new ArrayList<>();
+        labels.add(label.getFirstCategory());
+        labels.add(label.getName());
+        labels.add(label.getSecondCategory());
+        return labels;
     }
 
     /**
