@@ -45,6 +45,9 @@ knife4j:
 #    secretKey: "xxx"
 #    region: "xxx"
 #    bucket: "xxx"
+# 阿里云API密钥
+#AliYun:
+#  apiKey: "xxx"
 # 布隆过滤器配置
 bloom:
   filter:

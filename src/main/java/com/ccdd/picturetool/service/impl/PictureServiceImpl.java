@@ -9,6 +9,9 @@ import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ccdd.picturetool.api.aliyun.AliYunAiApi;
+import com.ccdd.picturetool.api.aliyun.model.request.CreatePictureOutPaintingRequest;
+import com.ccdd.picturetool.api.aliyun.model.response.CreatePictureOutPaintingResponse;
 import com.ccdd.picturetool.constant.CaffeineKeyConstant;
 import com.ccdd.picturetool.constant.RedisKeyConstant;
 import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
@@ -88,6 +91,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
 
     @Resource
     private SpaceService spaceService;
+
+    @Resource
+    private AliYunAiApi aliYunAiApi;
 
     /**
      * 图片上传
@@ -674,6 +680,35 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         }
         boolean success = pictureService.updateBatchById(pictureList);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片批量更新失败");
+    }
+
+    /**
+     * 创建扩图任务
+     *
+     * @param createPictureOutPaintingRequest 扩图请求参数
+     * @param loginUser 当前登录用户
+     * @return
+     */
+    @Override
+    public CreatePictureOutPaintingResponse createPictureOutPainting(com.ccdd.picturetool.model.request.picture.CreatePictureOutPaintingRequest createPictureOutPaintingRequest,
+                                                                     User loginUser) {
+        // 查询图片
+        Long pictureId = createPictureOutPaintingRequest.getPictureId();
+        Picture picture = this.getById(pictureId);
+        ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
+        // 校验权限
+        checkPictureAuth(picture, loginUser);
+        // 发送请求
+        CreatePictureOutPaintingRequest request = new CreatePictureOutPaintingRequest();
+        request.setModel("image-out-painting");
+        CreatePictureOutPaintingRequest.Parameters parameters = new CreatePictureOutPaintingRequest.Parameters();
+        parameters.setYScale(1.5D);
+        parameters.setXScale(1.5D);
+        request.setParameters(parameters);
+        CreatePictureOutPaintingRequest.Input input = new CreatePictureOutPaintingRequest.Input();
+        input.setImageUrl(picture.getPictureUrl());
+        request.setInput(input);
+        return aliYunAiApi.createPictureOutPainting(request);
     }
 
     /**

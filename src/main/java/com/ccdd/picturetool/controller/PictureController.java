@@ -6,6 +6,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ccdd.picturetool.annotation.AuthCheck;
+import com.ccdd.picturetool.api.aliyun.AliYunAiApi;
+import com.ccdd.picturetool.api.aliyun.model.response.CreatePictureOutPaintingResponse;
+import com.ccdd.picturetool.api.aliyun.model.response.GetPictureOutPaintingTaskResponse;
 import com.ccdd.picturetool.common.BaseResult;
 import com.ccdd.picturetool.common.DeleteRequest;
 import com.ccdd.picturetool.common.ResultUtil;
@@ -44,6 +47,9 @@ public class PictureController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private AliYunAiApi aliYunAiApi;
 
     /**
      * 图片文件上传
@@ -311,6 +317,13 @@ public class PictureController {
         return ResultUtil.ok(pictureResponseList);
     }
 
+    /**
+     * 批量编辑图片
+     *
+     * @param pictureEditBatchRequest
+     * @param request
+     * @return
+     */
     @PostMapping("/edit/batch")
     @ApiOperation("批量编辑图片")
     public BaseResult<Boolean> editPictureByBatch(PictureEditBatchRequest pictureEditBatchRequest, HttpServletRequest request) {
@@ -323,5 +336,33 @@ public class PictureController {
         ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
         pictureService.editPictureByBatch(pictureEditBatchRequest, loginUser);
         return ResultUtil.ok(true);
+    }
+
+    @PostMapping("/out_painting/create_task")
+    @ApiOperation("创建扩图任务")
+    public BaseResult<CreatePictureOutPaintingResponse> createPictureOutPainting(CreatePictureOutPaintingRequest createPictureOutPaintingRequest,
+                                                                                 HttpServletRequest request) {
+        // 参数校验
+        ThrowUtil.throwIf(createPictureOutPaintingRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        // 获取当前登录用户
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
+        CreatePictureOutPaintingResponse response = pictureService.createPictureOutPainting(createPictureOutPaintingRequest, loginUser);
+        return ResultUtil.ok(response);
+    }
+
+    /**
+     * 获取扩图任务
+     *
+     * @param taskId 任务ID
+     * @return
+     */
+    @GetMapping("/out_painting/get_task")
+    @ApiOperation("获取扩图任务")
+    public BaseResult<GetPictureOutPaintingTaskResponse> getPictureOutPaintingTask(String taskId) {
+        // 参数校验
+        ThrowUtil.throwIf(taskId == null || taskId.isEmpty(), ErrorCode.PARAMS_ERROR, "任务ID不能为空");
+        GetPictureOutPaintingTaskResponse response = aliYunAiApi.getPictureOutPaintingTask(taskId);
+        return ResultUtil.ok(response);
     }
 }

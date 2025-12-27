@@ -3,6 +3,7 @@ package com.ccdd.picturetool.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.ccdd.picturetool.api.aliyun.model.response.CreatePictureOutPaintingResponse;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.*;
@@ -123,4 +124,13 @@ public interface PictureService extends IService<Picture> {
      * @param loginUser               当前登录用户
      */
     void editPictureByBatch(PictureEditBatchRequest pictureEditBatchRequest, User loginUser);
+
+    /**
+     * 创建扩图任务
+     *
+     * @param createPictureOutPaintingRequest  创建扩图请求
+     * @param loginUser 当前登录用户
+     * @return
+     */
+    CreatePictureOutPaintingResponse createPictureOutPainting(CreatePictureOutPaintingRequest createPictureOutPaintingRequest, User loginUser);
 }
