@@ -60,6 +60,11 @@ public class Space implements Serializable {
     private Integer spaceType;
 
     /**
+     * 空间分类 0-个人 1-团队
+     */
+    private Integer spaceCategory;
+
+    /**
      * 创建时间
      */
     private Date createTime;

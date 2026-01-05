@@ -82,7 +82,7 @@ public class SpaceController {
         // 删除空间
         boolean success = spaceService.removeById(spaceId);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "空间删除失败");
-        // todo 删除空间关联文件
+        // 暂时不删除空间内的数据，后续可扩展删除空间数据接口
         return ResultUtil.ok(true);
     }
 
@@ -95,7 +95,7 @@ public class SpaceController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/admin/update")
     @ApiOperation("更新空间")
-    public BaseResult<Boolean> updateSpace(SpaceUpdateRequest spaceUpdateRequest, HttpServletRequest request) {
+    public BaseResult<Boolean> updateSpace(SpaceUpdateRequest spaceUpdateRequest) {
         // 参数校验
         ThrowUtil.throwIf(spaceUpdateRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
         Long spaceId = spaceUpdateRequest.getId();

@@ -3,15 +3,14 @@ package com.ccdd.picturetool.model.entity;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.annotation.*;
+import com.ccdd.picturetool.model.response.UserResponse;
+import lombok.Data;
 
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import com.ccdd.picturetool.model.response.UserResponse;
-import lombok.Data;
 
 /**
  * 用户表

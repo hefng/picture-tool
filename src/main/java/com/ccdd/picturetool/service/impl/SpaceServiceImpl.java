@@ -4,19 +4,24 @@ import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.ccdd.picturetool.enums.SpaceCategoryEnum;
 import com.ccdd.picturetool.enums.SpaceTypeEnum;
+import com.ccdd.picturetool.enums.SpaceUserRoleEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.mapper.SpaceMapper;
 import com.ccdd.picturetool.model.entity.Space;
+import com.ccdd.picturetool.model.entity.SpaceUser;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.space.SpaceQueryRequest;
 import com.ccdd.picturetool.model.response.SpaceResponse;
 import com.ccdd.picturetool.service.SpaceService;
+import com.ccdd.picturetool.service.SpaceUserService;
 import com.ccdd.picturetool.service.UserService;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -44,6 +49,10 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
     @Resource
     private RedissonClient redissonClient;
 
+    @Resource
+    @Lazy
+    private SpaceUserService spaceUserService;
+
     private static final Map<String, Object> LOCK_MAP = new ConcurrentHashMap<>();
 
     @Override
@@ -52,8 +61,16 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         String spaceName = space.getSpaceName();
         Integer spaceType = space.getSpaceType();
         ThrowUtil.throwIf(spaceName != null && spaceName.length() > 30, ErrorCode.PARAMS_ERROR, "空间名称过长");
+        Integer spaceCategory = space.getSpaceCategory();
         if (add) {
             ThrowUtil.throwIf(ObjUtil.isNull(spaceType), ErrorCode.PARAMS_ERROR, "空间类型不能为空");
+            if (ObjUtil.isNull(spaceCategory)) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "空间分类不能为空");
+            } else {
+                // 空间分类只能是0-普通空间，1-团队空间
+                SpaceCategoryEnum spaceCategoryEnum = SpaceCategoryEnum.getByType(spaceCategory);
+                ThrowUtil.throwIf(spaceCategoryEnum == null, ErrorCode.PARAMS_ERROR, "空间分类不合法");
+            }
         }
         if (spaceType != null) {
             SpaceTypeEnum spaceTypeEnum = SpaceTypeEnum.getByType(spaceType);
@@ -90,10 +107,12 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         Integer spaceType = spaceQueryRequest.getSpaceType();
         String sortFiled = spaceQueryRequest.getSortFiled();
         String sorted = spaceQueryRequest.getSorted();
+        Integer spaceCategory = spaceQueryRequest.getSpaceCategory();
         queryWrapper.eq(ObjUtil.isNotNull(id), "id", id);
         queryWrapper.eq(ObjUtil.isNotNull(userId), "userId", userId);
         queryWrapper.like(StrUtil.isNotBlank(spaceName), "spaceName", spaceName);
         queryWrapper.eq(ObjUtil.isNotNull(spaceType), "spaceType", spaceType);
+        queryWrapper.eq(ObjUtil.isNotNull(spaceCategory), "spaceCategory", spaceCategory);
         queryWrapper.orderBy(StrUtil.isNotBlank(sortFiled), "asc".equals(sorted), sortFiled);
         return queryWrapper;
     }
@@ -185,6 +204,9 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
         if (ObjUtil.isNull(space.getSpaceType())) {
             space.setSpaceType(SpaceTypeEnum.NORMAL.getType());
         }
+        if (ObjUtil.isNull(space.getSpaceCategory())) {
+            space.setSpaceCategory(0);
+        }
         // 自动填充参数
         fillSpace(space);
         // 校验空间
@@ -197,26 +219,46 @@ public class SpaceServiceImpl extends ServiceImpl<SpaceMapper, Space>
                     ErrorCode.NO_AUTH, "无权限创建该类型空间");
         }
         // 新增空间
-        // 判断用户是否创建过空间
         Object key = LOCK_MAP.computeIfAbsent(loginUser.getId().toString(), k -> new Object());
         // 获取锁对象
         RLock lock = redissonClient.getLock(key.toString());
-        // 尝试获取分布式锁
         try {
+            // 尝试获取分布式锁
             boolean locked = lock.tryLock(5, TimeUnit.SECONDS);
             if (!locked) {
                 throw new BusinessException(ErrorCode.SYSTEM_ERROR, "获取锁失败，创建空间失败");
             }
+            Integer spaceCategory = space.getSpaceCategory();
             return transactionTemplate.execute(status -> {
                 boolean exists = this.lambdaQuery()
                         .eq(Space::getUserId, loginUser.getId())
+                        .eq(ObjUtil.isNotNull(spaceCategory), Space::getSpaceCategory, spaceCategory)
                         .exists();
-                ThrowUtil.throwIf(exists, ErrorCode.PARAMS_ERROR, "不能重复创建空间");
+                ThrowUtil.throwIf(exists, ErrorCode.PARAMS_ERROR, "每人每类空间只能创建一个");
                 space.setUserId(loginUser.getId());
                 space.setUsedCount(0);
                 space.setUsedSize(0L);
                 boolean save = save(space);
-                ThrowUtil.throwIf(!save, ErrorCode.SYSTEM_ERROR, "空间创建失败");
+                // 创建空间后判断创建的是否为团队空间，若是团队空间则自动添加当前用户为空间管理员
+                if (ObjUtil.equals(spaceCategory, SpaceCategoryEnum.TEAM.getType())) {
+                    // 自动添加空间用户
+                    // spaceUserService.addSpaceUser(space.getId(), loginUser.getId(), SpaceUserRoleEnum.ADMIN.getValue(), loginUser);
+                    // 由于存在分布式锁，直接在此处添加空间用户，避免死锁
+                    spaceUserService.lambdaQuery()
+                            .eq(SpaceUser::getSpaceId, space.getId())
+                            .eq(SpaceUser::getUserId, loginUser.getId())
+                            .oneOpt()
+                            .ifPresent(u -> {
+                                throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户已经是空间成员");
+                            });
+                    SpaceUser spaceUser = new SpaceUser();
+                    spaceUser.setSpaceId(space.getId());
+                    spaceUser.setUserId(loginUser.getId());
+                    spaceUser.setUserRole(SpaceUserRoleEnum.ADMIN.getValue());
+                    boolean userSave = spaceUserService.save(spaceUser);
+                    ThrowUtil.throwIf(!userSave, ErrorCode.OPERATION_ERROR, "空间用户创建失败");
+                }
+                ThrowUtil.throwIf(!save, ErrorCode.OPERATION_ERROR, "空间创建失败");
                 return space.getId();
             });
         } catch (Exception e) {

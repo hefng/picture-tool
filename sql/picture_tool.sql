@@ -88,3 +88,21 @@ alter table picture
 -- 给图片表添加图片颜色字段
 alter table picture
     add column pictureColor varchar(16) comment '图片主色调，十六进制颜色值';
+
+-- 给空间表添加空间分类字段
+alter table space
+    add column spaceCategory int comment '空间分类 0-私人空间 1-团队空间';
+
+-- 创建空间成员关联表
+create table if not exists space_user
+(
+    id         bigint auto_increment primary key comment 'ID',
+    spaceId    bigint                                                         not null comment '空间ID',
+    userId     bigint                                                         not null comment '用户ID',
+    userRole   varchar(128)                                                   not null comment '成员角色 viewer/editor/admin',
+    createTime datetime default current_timestamp                             not null comment '创建时间',
+    updateTime datetime default current_timestamp on update current_timestamp not null comment '更新时间',
+    editTime   datetime default current_timestamp                             not null comment '最后编辑时间',
+    unique key uk_space_user (spaceId, userId),
+    index idx_userId (userId)
+) comment '空间成员关联表';

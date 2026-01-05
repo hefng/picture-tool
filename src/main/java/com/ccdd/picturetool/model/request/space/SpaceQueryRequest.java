@@ -33,5 +33,10 @@ public class SpaceQueryRequest extends PageRequest implements Serializable {
      */
     private Integer spaceType;
 
+    /**
+     * 空间分类
+     */
+    private Integer spaceCategory;
+
     private static final long serialVersionUID = 1L;
 }

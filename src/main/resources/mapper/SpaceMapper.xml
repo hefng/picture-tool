@@ -13,6 +13,7 @@
         <result property="usedSize" column="usedSize"/>
         <result property="usedCount" column="usedCount"/>
         <result property="spaceType" column="spaceType"/>
+        <result property="spaceCategory" column="spaceCategory"/>
         <result property="createTime" column="createTime"/>
         <result property="updateTime" column="updateTime"/>
         <result property="editTime" column="editTime"/>
@@ -22,7 +23,7 @@
     <sql id="Base_Column_List">
         id
         ,userId,spaceName,totalSize,totalCount,usedSize,
-        usedCount,spaceType,createTime,updateTime,editTime,
+        usedCount,spaceType,spaceCategory,createTime,updateTime,editTime,
         deleted
     </sql>
 </mapper>
