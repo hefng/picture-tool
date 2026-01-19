@@ -34,7 +34,6 @@ public class UserController {
      *
      * @return
      */
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     @PostMapping("/register")
     @ApiOperation("用户注册")
     public BaseResult<Long> userRegister(UserRegisterRequest userRegisterRequest) {

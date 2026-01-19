@@ -21,6 +21,9 @@ import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
 import com.ccdd.picturetool.manager.BloomFilterManager;
 import com.ccdd.picturetool.manager.COSManager;
+import com.ccdd.picturetool.manager.auth.StpKit;
+import com.ccdd.picturetool.manager.auth.ThreadLocalUtil;
+import com.ccdd.picturetool.manager.auth.model.SpaceUserPermissionConstant;
 import com.ccdd.picturetool.manager.upload.PictureUploadByFile;
 import com.ccdd.picturetool.manager.upload.PictureUploadByURL;
 import com.ccdd.picturetool.manager.upload.PictureUploadTemplate;
@@ -51,8 +54,8 @@ import java.awt.*;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
 import java.util.List;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -115,6 +118,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
             Space space = spaceService.getById(spaceId);
             ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在，无法上传图片");
         }
+        // 权限校验
+        checkPermission(JSONUtil.toJsonStr(pictureUploadRequest), SpaceUserPermissionConstant.PICTURE_UPLOAD);
         PictureUploadResponse pictureUploadResponse;
         Picture picture = null;
         String uploadPathPrefix;
@@ -130,17 +135,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 // 不能往别人的空间上传图片
                 Space space = spaceService.getById(spaceId);
                 ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在，无法上传图片");
-                ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
-                        ErrorCode.NO_AUTH, "无权限往该空间上传图片");
+                // 改为使用sa-token校验权限
+                // ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()), ErrorCode.NO_AUTH, "无权限往该空间上传图片");
             }
         } else {
             // 更新图片上传逻辑
             // 判断图片是否存在
             picture = lambdaQuery().eq(Picture::getId, pictureId).one();
             ThrowUtil.throwIf(picture == null, ErrorCode.NOT_FOUND, "图片不存在,无法更新");
-            // 仅允许图片所有者或管理员更新图片
-            ThrowUtil.throwIf(ObjUtil.notEqual(picture.getUserId(), loginUser.getId()) && !userService.isAdmin(loginUser),
-                    ErrorCode.NO_AUTH, "无权限更新该图片");
             // 删除旧图片文件
             deleteOldPicture(picture);
             // 更新图片需要更新id和编辑时间
@@ -533,7 +535,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         boolean exists = spaceService.lambdaQuery().eq(Space::getId, picture.getSpaceId()).exists();
         ThrowUtil.throwIf(!exists, ErrorCode.PARAMS_ERROR, "图片所属空间不存在，无法编辑图片");
         // 校验权限
-        checkPictureAuth(picture, loginUser);
+        // checkPictureAuth(picture, loginUser);
+        checkPermission(JSONUtil.toJsonStr(pictureEditRequest), SpaceUserPermissionConstant.PICTURE_EDIT);
         // 更新图片信息
         BeanUtil.copyProperties(pictureEditRequest, picture);
         List<String> tags = pictureEditRequest.getTags();
@@ -549,12 +552,14 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
     /**
      * 根据颜色相似度查询图片
      *
-     * @param spaceId  空间ID
-     * @param colorHex 颜色十六进制值
+     * @param pictureQueryByColorRequest 图片按颜色查询请求
      * @param loginUser 当前登录用户
+     * @return
      */
     @Override
-    public List<PictureResponse> queryPictureByColor(Long spaceId, String colorHex, User loginUser) {
+    public List<PictureResponse> queryPictureByColor(PictureQueryByColorRequest pictureQueryByColorRequest, User loginUser) {
+        Long spaceId = pictureQueryByColorRequest.getSpaceId();
+        String colorHex = pictureQueryByColorRequest.getColorHex();
         // 参数校验
         ThrowUtil.throwIf(ObjUtil.isNull(spaceId),
                 ErrorCode.PARAMS_ERROR, "空间ID不能为空");
@@ -565,9 +570,9 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         // 校验空间是否存在
         Space space = spaceService.getById(spaceId);
         ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
-        // 校验空间权限
-        ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
-                ErrorCode.NO_AUTH, "无权限访问该空间图片");
+        // 校验空间权限, 使用
+        // ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()), ErrorCode.NO_AUTH, "无权限访问该空间图片");
+        checkPermission(JSONUtil.toJsonStr(pictureQueryByColorRequest), SpaceUserPermissionConstant.PICTURE_EDIT);
         // 查询当前空间的所有 有图片颜色的图片
         List<Picture> pictureList = lambdaQuery()
                 .eq(Picture::getSpaceId, spaceId)
@@ -611,11 +616,12 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
                 ErrorCode.PARAMS_ERROR, "图片ID列表不能为空");
         ThrowUtil.throwIf(ObjUtil.isNull(spaceId),
                 ErrorCode.PARAMS_ERROR, "空间ID不能为空");
-        // 校验权限
-        Space space = spaceService.getById(spaceId);
-        ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
-        ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
-                ErrorCode.NO_AUTH, "无权限往该空间编辑图片");
+        // 校验权限，使用sa-token校验
+        checkPermission(JSONUtil.toJsonStr(pictureEditBatchRequest), SpaceUserPermissionConstant.PICTURE_EDIT);
+        // Space space = spaceService.getById(spaceId);
+        // ThrowUtil.throwIf(space == null, ErrorCode.PARAMS_ERROR, "空间不存在");
+        // ThrowUtil.throwIf(ObjUtil.notEqual(space.getUserId(), loginUser.getId()),
+        // ErrorCode.NO_AUTH, "无权限往该空间编辑图片");
         // 查询图片列表
         List<Picture> pictureList = lambdaQuery()
                 .select(Picture::getId, Picture::getSpaceId)
@@ -660,7 +666,8 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         Picture picture = this.getById(pictureId);
         ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
         // 校验权限
-        checkPictureAuth(picture, loginUser);
+        // checkPictureAuth(picture, loginUser);
+        checkPermission(JSONUtil.toJsonStr(createPictureOutPaintingRequest), SpaceUserPermissionConstant.PICTURE_EDIT);
         // 发送请求
         CreatePictureOutPaintingRequest request = new CreatePictureOutPaintingRequest();
         request.setModel("image-out-painting");
@@ -697,6 +704,15 @@ public class PictureServiceImpl extends ServiceImpl<PictureMapper, Picture>
         labels.add(label.getName());
         labels.add(label.getSecondCategory());
         return labels;
+    }
+
+    @Override
+    public void checkPermission(String json, String permission) {
+        ThreadLocalUtil.set("request", json);
+        ThreadLocalUtil.set("modelName", "picture");
+        boolean hasPermission = StpKit.SPACE.hasPermission(permission);
+        ThrowUtil.throwIf(!hasPermission, ErrorCode.NO_AUTH, "无权限");
+        ThreadLocalUtil.clear();
     }
 
     /**

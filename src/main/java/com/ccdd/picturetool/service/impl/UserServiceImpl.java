@@ -9,6 +9,8 @@ import com.ccdd.picturetool.constant.UserConstant;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.manager.auth.StpKit;
+import com.ccdd.picturetool.mapper.UserMapper;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.user.UserAddRequest;
 import com.ccdd.picturetool.model.request.user.UserLoginRequest;
@@ -16,7 +18,6 @@ import com.ccdd.picturetool.model.request.user.UserQueryPageRequest;
 import com.ccdd.picturetool.model.request.user.UserRegisterRequest;
 import com.ccdd.picturetool.model.response.UserResponse;
 import com.ccdd.picturetool.service.UserService;
-import com.ccdd.picturetool.mapper.UserMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
@@ -94,6 +95,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         UserResponse userLoginResponse = User.userToVo(user);
         // 保存用户登录态
         request.getSession().setAttribute(UserConstant.USER_LOGIN_STATE, user);
+        // 记录用户登录态到 Sa-Token
+        StpKit.SPACE.login(user.getId());
+        StpKit.SPACE.getSession().set(UserConstant.USER_LOGIN_STATE, user);
         return userLoginResponse;
     }
 
@@ -137,6 +141,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         ThrowUtil.throwIf(getLoginUser(request) == null, ErrorCode.NO_LOGIN, "用户未登录");
         try {
             request.getSession().removeAttribute(UserConstant.USER_LOGIN_STATE);
+            StpKit.SPACE.logout();
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "用户登出失败");
         }

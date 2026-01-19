@@ -1,6 +1,7 @@
 package com.ccdd.picturetool.controller;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.ccdd.picturetool.common.BaseResult;
 import com.ccdd.picturetool.common.DeleteRequest;
@@ -9,6 +10,8 @@ import com.ccdd.picturetool.enums.SpaceUserRoleEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.manager.auth.StpKit;
+import com.ccdd.picturetool.manager.auth.model.SpaceUserPermissionConstant;
 import com.ccdd.picturetool.model.entity.Space;
 import com.ccdd.picturetool.model.entity.SpaceUser;
 import com.ccdd.picturetool.model.entity.User;
@@ -59,9 +62,11 @@ public class SpaceUserController {
     public BaseResult<Long> addSpaceUser(SpaceUserAddRequest spaceUserAddRequest, HttpServletRequest request) {
         // 参数校验
         ThrowUtil.throwIf(spaceUserAddRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
+        // 校验权限
+        User loginUser = userService.getLoginUser(request);
+        spaceUserService.checkPermission(JSONUtil.toJsonStr(spaceUserAddRequest), SpaceUserPermissionConstant.SPACE_USER_MANAGER);
         SpaceUser spaceUser = new SpaceUser();
         BeanUtil.copyProperties(spaceUserAddRequest, spaceUser);
-        User loginUser = userService.getLoginUser(request);
         return ResultUtil.ok(spaceUserService.addSpaceUser(spaceUser, loginUser));
     }
 
@@ -73,7 +78,7 @@ public class SpaceUserController {
      */
     @PostMapping("/delete")
     @ApiOperation("删除空间用户")
-    public BaseResult<Boolean> deleteSpaceUser(DeleteRequest deleteRequest, HttpServletRequest request) {
+    public BaseResult<Boolean> deleteSpaceUser(DeleteRequest deleteRequest) {
         // 参数校验
         ThrowUtil.throwIf(deleteRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
         Long spaceUserId = deleteRequest.getId();
@@ -81,7 +86,8 @@ public class SpaceUserController {
         // 判断空间用户是否存在
         SpaceUser spaceUser = spaceUserService.lambdaQuery().eq(SpaceUser::getId, spaceUserId).one();
         ThrowUtil.throwIf(spaceUser == null, ErrorCode.PARAMS_ERROR, "空间用户不存在");
-        // todo 校验权限
+        // 校验权限
+        spaceUserService.checkPermission(JSONUtil.toJsonStr(deleteRequest), SpaceUserPermissionConstant.PICTURE_DELETE);
         // 删除空间用户
         boolean success = spaceUserService.removeById(spaceUserId);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "空间用户删除失败");
@@ -109,6 +115,8 @@ public class SpaceUserController {
         ThrowUtil.throwIf(userRole == null || userRole.isEmpty(), ErrorCode.PARAMS_ERROR, "用户角色不能为空");
         SpaceUserRoleEnum spaceUserRoleEnum = SpaceUserRoleEnum.getEnumByValue(userRole);
         ThrowUtil.throwIf(spaceUserRoleEnum == null, ErrorCode.PARAMS_ERROR, "用户角色不合法");
+        // 校验权限
+        spaceUserService.checkPermission(JSONUtil.toJsonStr(spaceUserUpdateRequest), SpaceUserPermissionConstant.PICTURE_EDIT);
         // 判断空间是否存在
         boolean exists = spaceService.lambdaQuery().eq(Space::getId, spaceId)
                 .exists();
@@ -141,6 +149,8 @@ public class SpaceUserController {
         ThrowUtil.throwIf(spaceUserQueryRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
         Long id = spaceUserQueryRequest.getId();
         ThrowUtil.throwIf(id != null && id <= 0, ErrorCode.PARAMS_ERROR, "空间id不合法");
+        // 校验权限
+        StpKit.SPACE.checkLogin();
         // 拼接查询条件
         QueryWrapper<SpaceUser> queryWrapper = spaceUserService.getQueryWrapper(spaceUserQueryRequest);
         // 查询
@@ -160,6 +170,8 @@ public class SpaceUserController {
     public BaseResult<SpaceUserResponse> queryOneSpaceUser(Long spaceUserId) {
         // 参数校验
         ThrowUtil.throwIf(spaceUserId == null || spaceUserId <= 0, ErrorCode.PARAMS_ERROR, "空间id不合法");
+        // 校验权限
+        StpKit.SPACE.checkLogin();
         // 查询
         SpaceUser spaceUser = spaceUserService.getById(spaceUserId);
         ThrowUtil.throwIf(spaceUser == null, ErrorCode.PARAMS_ERROR, "空间用户不存在");

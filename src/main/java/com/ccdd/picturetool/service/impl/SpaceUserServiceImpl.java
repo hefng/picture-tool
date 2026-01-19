@@ -10,6 +10,8 @@ import com.ccdd.picturetool.enums.SpaceUserRoleEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.manager.auth.StpKit;
+import com.ccdd.picturetool.manager.auth.ThreadLocalUtil;
 import com.ccdd.picturetool.mapper.SpaceUserMapper;
 import com.ccdd.picturetool.model.entity.Space;
 import com.ccdd.picturetool.model.entity.SpaceUser;
@@ -67,7 +69,6 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
         ThrowUtil.throwIf(userRole == null || userRole.isEmpty(), ErrorCode.PARAMS_ERROR, "用户角色不能为空");
         SpaceUserRoleEnum spaceUserRoleEnum = SpaceUserRoleEnum.getEnumByValue(userRole);
         ThrowUtil.throwIf(spaceUserRoleEnum == null, ErrorCode.PARAMS_ERROR, "用户角色不合法");
-        // todo 校验权限
         // 新增空间成员
         Object key = LOCK_MAP.computeIfAbsent(loginUser.getId().toString(), k -> new Object());
         // 获取锁对象
@@ -164,6 +165,15 @@ public class SpaceUserServiceImpl extends ServiceImpl<SpaceUserMapper, SpaceUser
             }
         }
         return spaceUserResponse;
+    }
+
+    @Override
+    public void checkPermission(String json, String permission) {
+        ThreadLocalUtil.set("request", json);
+        ThreadLocalUtil.set("modelName", "spaceUser");
+        boolean hasPermission = StpKit.SPACE.hasPermission(permission);
+        ThrowUtil.throwIf(!hasPermission, ErrorCode.NO_AUTH, "无权限");
+        ThreadLocalUtil.clear();
     }
 }
 

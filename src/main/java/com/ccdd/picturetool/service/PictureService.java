@@ -111,11 +111,10 @@ public interface PictureService extends IService<Picture> {
     /**
      * 根据颜色查询图片
      *
-     * @param spaceId   空间id
-     * @param colorHex  颜色十六进制值
+     * @param pictureQueryByColorRequest 图片按颜色查询请求
      * @param loginUser 当前登录用户
      */
-    List<PictureResponse> queryPictureByColor(Long spaceId, String colorHex, User loginUser);
+    List<PictureResponse> queryPictureByColor(PictureQueryByColorRequest pictureQueryByColorRequest, User loginUser);
 
     /**
      * 批量编辑图片
@@ -141,4 +140,10 @@ public interface PictureService extends IService<Picture> {
      * @return
      */
     List<String> detectImageLabels(String objectKey);
+
+    /**
+     * 检查用户是否有权限
+     * @param permission 需要的权限
+     */
+    void checkPermission(String request, String permission);
 }

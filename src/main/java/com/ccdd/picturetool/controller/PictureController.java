@@ -17,6 +17,7 @@ import com.ccdd.picturetool.enums.PictureReviewStatusEnum;
 import com.ccdd.picturetool.exception.BusinessException;
 import com.ccdd.picturetool.exception.ErrorCode;
 import com.ccdd.picturetool.exception.ThrowUtil;
+import com.ccdd.picturetool.manager.auth.model.SpaceUserPermissionConstant;
 import com.ccdd.picturetool.model.entity.Picture;
 import com.ccdd.picturetool.model.entity.User;
 import com.ccdd.picturetool.model.request.picture.*;
@@ -100,7 +101,8 @@ public class PictureController {
         Picture picture = pictureService.lambdaQuery().eq(Picture::getId, pictureId).one();
         ThrowUtil.throwIf(picture == null, ErrorCode.PARAMS_ERROR, "图片不存在");
         // 校验权限 用户仅允许删除自己的图片或管理员删除图片
-        pictureService.checkPictureAuth(picture, userService.getLoginUser(request));
+        // pictureService.checkPictureAuth(picture, userService.getLoginUser(request));
+        pictureService.checkPermission(JSONUtil.toJsonStr(deleteRequest), SpaceUserPermissionConstant.PICTURE_DELETE);
         // 删除图片
         boolean success = pictureService.removeById(pictureId);
         ThrowUtil.throwIf(!success, ErrorCode.SYSTEM_ERROR, "图片删除失败");
@@ -310,10 +312,10 @@ public class PictureController {
     @ApiOperation("根据颜色相似度查询图片")
     public BaseResult<List<PictureResponse>> queryPictureByColor(PictureQueryByColorRequest pictureQueryByColorRequest,
                                                                  HttpServletRequest request) {
+        ThrowUtil.throwIf(pictureQueryByColorRequest == null, ErrorCode.PARAMS_ERROR, "请求参数不能为空");
         User loginUser = userService.getLoginUser(request);
         ThrowUtil.throwIf(loginUser == null, ErrorCode.NO_LOGIN);
-        List<PictureResponse> pictureResponseList = pictureService.queryPictureByColor(pictureQueryByColorRequest.getSpaceId(),
-                pictureQueryByColorRequest.getColorHex(), loginUser);
+        List<PictureResponse> pictureResponseList = pictureService.queryPictureByColor(pictureQueryByColorRequest, loginUser);
         return ResultUtil.ok(pictureResponseList);
     }
 

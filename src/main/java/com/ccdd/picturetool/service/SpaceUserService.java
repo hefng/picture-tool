@@ -48,4 +48,10 @@ public interface SpaceUserService extends IService<SpaceUser> {
      * @return
      */
     SpaceUserResponse getSpaceUserResponse(SpaceUser spaceUser);
+
+    /**
+     * 检查用户是否有权限
+     * @param permission 需要的权限
+     */
+    void checkPermission(String request, String permission);
 }
