@@ -3,12 +3,11 @@ package com.ccdd.picturetool.websocket;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.json.JSONUtil;
 import com.ccdd.picturetool.model.entity.User;
+import com.ccdd.picturetool.websocket.disruptor.PictureEditEventProducer;
 import com.ccdd.picturetool.websocket.model.PictureEditActionEnum;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageRequest;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageResponse;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageTypeEnum;
-import com.ccdd.picturetool.websocket.pictureedithandler.PictureEditStrategyFactory;
-import com.ccdd.picturetool.websocket.pictureedithandler.PictureEditStrategyHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
@@ -35,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PictureEditWebSocketHandler extends TextWebSocketHandler {
 
     @Resource
-    private PictureEditStrategyFactory pictureEditStrategyFactory;
+    private PictureEditEventProducer pictureEditEventProducer;
 
     // 记录正在编辑图片的用户 (pictureId -> userId)
     public final Map<Long, Long> pictureEditingUserMap = new ConcurrentHashMap<>();
@@ -66,13 +65,8 @@ public class PictureEditWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
-        PictureEditMessageRequest pictureEditMessageRequest = JSONUtil.toBean(message.getPayload(), PictureEditMessageRequest.class);
-        String type = pictureEditMessageRequest.getType();
-        PictureEditMessageTypeEnum pictureEditMessageTypeEnum = PictureEditMessageTypeEnum.valueOf(type);
-        Long pictureId = (Long) session.getAttributes().get("pictureId");
-        User user = (User) session.getAttributes().get("user");
-        PictureEditStrategyHandler handler = pictureEditStrategyFactory.getStrategy(pictureEditMessageTypeEnum, type);
-        handler.handle(pictureId, user, session, pictureEditMessageRequest);
+        // 生产消息
+        pictureEditEventProducer.publishEvent(session, JSONUtil.toBean(message.getPayload(), PictureEditMessageRequest.class));
     }
 
     /**
