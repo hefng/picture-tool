@@ -18,14 +18,14 @@ import javax.annotation.Resource;
 public class WebSocketConfig implements WebSocketConfigurer {
 
     @Resource
-    private PictureEditHandler pictureEditHandler;
+    private PictureEditWebSocketHandler pictureEditWebSocketHandler;
 
     @Resource
     PictureEditHandShakeInterceptor pictureEditHandShakeInterceptor;
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(pictureEditHandler, "/ws/picture/edit")
+        registry.addHandler(pictureEditWebSocketHandler, "/ws/picture/edit")
                 .addInterceptors(pictureEditHandShakeInterceptor)
                 .setAllowedOrigins("*");
     }

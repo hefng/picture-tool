@@ -7,6 +7,8 @@ import com.ccdd.picturetool.websocket.model.PictureEditActionEnum;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageRequest;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageResponse;
 import com.ccdd.picturetool.websocket.model.PictureEditMessageTypeEnum;
+import com.ccdd.picturetool.websocket.pictureedithandler.PictureEditStrategyFactory;
+import com.ccdd.picturetool.websocket.pictureedithandler.PictureEditStrategyHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
@@ -18,6 +20,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import javax.annotation.Resource;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,13 +32,16 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Component
 @Slf4j
-public class PictureEditHandler extends TextWebSocketHandler {
+public class PictureEditWebSocketHandler extends TextWebSocketHandler {
+
+    @Resource
+    private PictureEditStrategyFactory pictureEditStrategyFactory;
 
     // 记录正在编辑图片的用户 (pictureId -> userId)
-    private final Map<Long, Long> pictureEditingUserMap = new ConcurrentHashMap<>();
+    public final Map<Long, Long> pictureEditingUserMap = new ConcurrentHashMap<>();
 
     // 记录进入图片编辑的会话 (pictureId -> 用户的WebSocketSession)
-    private final Map<Long, Set<WebSocketSession>> pictureSessionsMap = new ConcurrentHashMap<>();
+    public final Map<Long, Set<WebSocketSession>> pictureSessionsMap = new ConcurrentHashMap<>();
 
     /**
      * 连接建立后调用
@@ -63,28 +69,10 @@ public class PictureEditHandler extends TextWebSocketHandler {
         PictureEditMessageRequest pictureEditMessageRequest = JSONUtil.toBean(message.getPayload(), PictureEditMessageRequest.class);
         String type = pictureEditMessageRequest.getType();
         PictureEditMessageTypeEnum pictureEditMessageTypeEnum = PictureEditMessageTypeEnum.valueOf(type);
-
         Long pictureId = (Long) session.getAttributes().get("pictureId");
         User user = (User) session.getAttributes().get("user");
-        switch (pictureEditMessageTypeEnum) {
-            case ENTER_EDIT:
-                pictureEditEnterEditHandler(pictureId, user, session, pictureEditMessageRequest);
-                break;
-            case LEAVE_EDIT:
-                pictureEditLeaveEditHandler(pictureId, user, session, pictureEditMessageRequest);
-                break;
-            case EDIT_ACTION:
-                pictureEditActionHandler(pictureId, user, session, pictureEditMessageRequest);
-                break;
-            default:
-                log.warn("Unknown message type: {}", type);
-                // 向所有用户广播错误消息
-                PictureEditMessageResponse errorMessage = new PictureEditMessageResponse();
-                errorMessage.setType(PictureEditMessageTypeEnum.ERROR.getValue());
-                errorMessage.setMessage("未知的消息类型: " + type);
-                broadcastMessage(pictureId, errorMessage, null);
-                break;
-        }
+        PictureEditStrategyHandler handler = pictureEditStrategyFactory.getStrategy(pictureEditMessageTypeEnum, type);
+        handler.handle(pictureId, user, session, pictureEditMessageRequest);
     }
 
     /**
@@ -216,7 +204,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
      * @param excludeSession 排除的会话
      * @throws JsonProcessingException
      */
-    private void broadcastMessage(Long pictureId, PictureEditMessageResponse pictureEditMessageResponse, WebSocketSession excludeSession) throws JsonProcessingException {
+    public void broadcastMessage(Long pictureId, PictureEditMessageResponse pictureEditMessageResponse, WebSocketSession excludeSession) throws JsonProcessingException {
         Set<WebSocketSession> sessions = pictureSessionsMap.get(pictureId);
         // 解决精度丢失问题
         ObjectMapper objectMapper = new ObjectMapper();
@@ -253,7 +241,7 @@ public class PictureEditHandler extends TextWebSocketHandler {
      * @param pictureEditMessageResponse 要广播的消息
      * @throws JsonProcessingException
      */
-    private void broadcastMessage(Long pictureId, PictureEditMessageResponse pictureEditMessageResponse) throws JsonProcessingException {
+    public void broadcastMessage(Long pictureId, PictureEditMessageResponse pictureEditMessageResponse) throws JsonProcessingException {
         broadcastMessage(pictureId, pictureEditMessageResponse, null);
     }
 
